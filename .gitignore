@@ -1,0 +1,14 @@
+# PDFs baixados (não versionar)
+data/raw/*
+!data/raw/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.pytest_cache/
+.ruff_cache/
+
+# OS
+.DS_Store
