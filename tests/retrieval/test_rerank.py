@@ -1,4 +1,5 @@
 import os
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -106,6 +107,9 @@ def test_build_reranker(monkeypatch):
     bge = build_reranker(Settings(reranker="bge", reranker_model="x/y"))
     assert isinstance(bge, CrossEncoderReranker) and bge.model_name == "x/y"
     assert loaded == []  # model is lazy
+    # The `rerank` extra is optional (not installed in CI): stand in a fake `cohere` module.
+    fake_cohere = SimpleNamespace(AsyncClientV2=lambda api_key: FakeCohere([]))
+    monkeypatch.setitem(sys.modules, "cohere", fake_cohere)
     assert isinstance(
         build_reranker(Settings(reranker="cohere", cohere_api_key="k")), CohereReranker
     )
