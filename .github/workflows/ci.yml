@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Cancela runs antigos do mesmo ref (novo push na mesma PR/branch).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint-test:
+    name: Lint e testes unitários
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Instalar Python 3.12
+        run: uv python install 3.12
+
+      - name: Instalar dependências
+        run: make install
+
+      - name: Lint (ruff check + format --check)
+        run: make lint
+
+      - name: Testes unitários
+        run: make test
+
+  integration:
+    name: Testes de integração (PostgreSQL + pgvector)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: investdocs
+          POSTGRES_PASSWORD: investdocs
+          POSTGRES_DB: investdocs
+        ports:
+          - 5432:5432
+        # Espera o Postgres aceitar conexões antes de o job começar.
+        options: >-
+          --health-cmd "pg_isready -U investdocs -d investdocs"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://investdocs:investdocs@localhost:5432/investdocs
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Instalar dependências
+        run: make install
+
+      # Enquanto não houver testes marcados com `integration`, o pytest sai com
+      # código 5 ("no tests collected"). Só esse código é tratado como sucesso;
+      # qualquer outra falha reprova o job. Chamamos o pytest direto (e não o
+      # `make test-integration`) para ler o código de saída real.
+      - name: Testes de integração
+        shell: bash
+        run: |
+          status=0
+          uv run pytest -m integration || status=$?
+          if [ "$status" -eq 5 ]; then
+            echo "::notice::Nenhum teste de integração coletado (pytest exit 5); tratado como sucesso."
+            exit 0
+          fi
+          exit "$status"
