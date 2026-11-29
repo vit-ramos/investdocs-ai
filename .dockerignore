@@ -1,0 +1,27 @@
+# Contexto de build enxuto: o que não entra na imagem da API.
+
+# Ambientes e VCS
+.venv/
+.git/
+.gitignore
+
+# Dados e artefatos locais
+data/raw/
+eval/results/
+*.pdf
+
+# Caches Python e ferramentas
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+
+# Sistema
+.DS_Store
