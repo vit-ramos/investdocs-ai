@@ -93,6 +93,9 @@ async def test_fund_filter_restricts_results(session_factory):
     assert await retriever.search("taxa", k=10, fund_ids=["fundZ"]) == []
     both = {r.chunk_id for r in await retriever.search("taxa", k=10, fund_ids=None)}
     assert both == {"doc1:0", "doc2:0"}
+    # An empty list means "no filter", same as VectorRetriever.
+    empty = {r.chunk_id for r in await retriever.search("taxa", k=10, fund_ids=[])}
+    assert empty == both
 
 
 async def test_k_limits_number_of_results(session_factory):

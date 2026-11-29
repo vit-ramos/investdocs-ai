@@ -28,8 +28,8 @@ class BM25Retriever:
         """Return up to `k` chunks matching `query`, best first.
 
         Ties on score are broken by `chunk_id` so results are deterministic. When `fund_ids`
-        is given, only chunks of documents belonging to those funds are considered (an empty
-        list matches nothing).
+        is non-empty, only chunks of documents belonging to those funds are considered; `None`
+        or an empty list means no filter (same as `VectorRetriever`).
 
         Raises:
             ValueError: if `k < 1` or `query` is empty or only whitespace.
@@ -59,7 +59,7 @@ class BM25Retriever:
             .order_by(score.desc(), ChunkRow.chunk_id)
             .limit(k)
         )
-        if fund_ids is not None:
+        if fund_ids:
             stmt = stmt.where(DocumentRow.fund_id.in_(fund_ids))
 
         async with self._session_factory() as session:
