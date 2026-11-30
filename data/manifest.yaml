@@ -70,6 +70,41 @@ documents:
     notes: About 122 KB, 14 pages. Current regulation (RCVM 175 format); no version date on the cover.
 
   # ---------------------------------------------------------------------------------------
+  # 3. Capitania Premium 45 FIC (Capitania) - credito privado (replaces Sparta Top)
+  # ---------------------------------------------------------------------------------------
+  - doc_id: capitania-premium-45_lamina_2026-10
+    fund_id: capitania-premium-45
+    fund_name: Capitânia Premium 45 Fundo de Investimento em Cotas de Fundos de Investimento Financeiro Renda Fixa Crédito Privado Longo Prazo - Responsabilidade Limitada
+    cnpj: 20.146.294/0001-71
+    manager: Capitânia Capital S.A.
+    doc_type: lamina
+    source_url: https://capitaniainvestimentos.com.br/wp-content/uploads/divulgacao/material-divulgacao-capitania-premium-45.pdf
+    reference_date: 2026-10-31
+    notes: >-
+      Rolling URL, about 260 KB, 1 page. Capitania publishes a monthly "Material de Divulgacao"
+      (factsheet) instead of a formal lamina; used as the lamina.
+
+  - doc_id: capitania-premium-45_regulamento_2025-05
+    fund_id: capitania-premium-45
+    fund_name: Capitânia Premium 45 Fundo de Investimento em Cotas de Fundos de Investimento Financeiro Renda Fixa Crédito Privado Longo Prazo - Responsabilidade Limitada
+    cnpj: 20.146.294/0001-71
+    manager: Capitânia Capital S.A.
+    doc_type: regulamento
+    source_url: https://capitaniainvestimentos.com.br/wp-content/uploads/regulamentos/regulamento-capitania-premium-45.pdf
+    reference_date: 2025-05-07
+    notes: About 258 KB, 10 pages. Regulation of the fund, in force since 2025-05-07 (RCVM 175).
+
+  - doc_id: capitania-premium-45_regulamento_2025-12
+    fund_id: capitania-premium-45
+    fund_name: Capitânia Premium 45 Fundo de Investimento em Cotas de Fundos de Investimento Financeiro Renda Fixa Crédito Privado Longo Prazo - Responsabilidade Limitada
+    cnpj: 20.146.294/0001-71
+    manager: Capitânia Capital S.A.
+    doc_type: regulamento
+    source_url: https://capitaniainvestimentos.com.br/wp-content/uploads/regulamentos/regulamento-capitania-premium-45-anexo.pdf
+    reference_date: 2025-12-18
+    notes: About 1.3 MB, 17 pages. Annex of the class (RCVM 175), in force since 2025-12-18.
+
+  # ---------------------------------------------------------------------------------------
   # 4. Verde FIC FIM (Verde Asset) - multimercado macro
   # ---------------------------------------------------------------------------------------
   - doc_id: verde-fic-fim_lamina_2024-10
@@ -195,13 +230,8 @@ documents:
 # PENDING (not downloadable as official public PDFs on 2026-11-29)
 # -----------------------------------------------------------------------------------------
 #
-# 3. Sparta Top FIC FIF RF Credito Privado LP (CNPJ 14.188.162/0001-00, Sparta) - lamina and
-#    regulamento. The manager's site (sparta.com.br/uploads/...) sits behind a Cloudflare bot
-#    challenge (HTTP 403 for scripts), so a plain download is not possible, and the bot check
-#    was not bypassed. The only reachable lamina is a May 2023 copy hosted by a distributor
-#    (sofisadireto.com.br), which is neither official nor current.
-#  - doc_id: sparta-top_lamina_TBD
-#  - doc_id: sparta-top_regulamento_TBD
+# 3. Sparta Top was replaced by Capitania Premium 45 (see above): sparta.com.br sits behind a
+#    Cloudflare bot challenge (HTTP 403 for scripts), so its PDFs cannot be downloaded.
 #
 # 5. Dynamo Cougar - lamina. Dynamo publishes no lamina for this fund (closed to new
 #    investors); a performance statement is included above instead.

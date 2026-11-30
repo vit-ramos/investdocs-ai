@@ -53,7 +53,7 @@ def write_manifest(tmp_path: Path, entries: list[dict]) -> Path:
 
 def test_real_manifest_is_valid():
     manifest = load_manifest(REAL_MANIFEST)
-    assert len(manifest.documents) >= 12
+    assert len(manifest.documents) >= 15
     for entry in manifest.documents:
         meta = entry.to_document_meta("0" * 64)
         assert meta.filename == f"{entry.doc_id}.pdf"
