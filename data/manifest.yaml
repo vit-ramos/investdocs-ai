@@ -1,0 +1,212 @@
+# Manifest of public fund documents for InvestDocs AI (T07).
+#
+# Researched on 2026-11-29. Every URL below was fetched on that date and returned HTTP 200
+# with a body starting with "%PDF" (approximate size in the comment next to each entry).
+#
+# Sources (official only):
+#   - fnet.bmfbovespa.com.br      B3 Fundos.NET, FII documents (direct download by document id)
+#   - dynamo.com.br               Dynamo (manager)
+#   - verdeasset.com.br           Verde Asset (manager)
+#   - xpasset-files.s3.amazonaws.com  XP Asset (manager of Trend DI), static lamina file
+#   - itau-fn8-fundosdocumentos.cloud.itau.com.br  Itaú (administrator/manager) fund documents
+#   - data-api.prd.anbima.com.br  ANBIMA data portal (regulation as filed by the administrator)
+#
+# Notes:
+#   - "Rolling" URLs (marked in notes) always serve the latest monthly lamina, so the file
+#     content changes over time; data/manifest.lock.json pins the hash of what was downloaded.
+#   - Fund identities were cross-checked against the CVM open data registry
+#     (dados.cvm.gov.br/dados/FI/CAD/DADOS/registro_fundo_classe.zip).
+#   - FII "informe mensal" documents exist only as structured XML on Fundos.NET (not PDF), so
+#     they are not in this manifest; see the pending section at the bottom.
+
+documents:
+  # ---------------------------------------------------------------------------------------
+  # 1. Trend DI FIC FI RF Simples (XP) - renda fixa DI
+  # ---------------------------------------------------------------------------------------
+  - doc_id: trend-di_lamina_2026-10
+    fund_id: trend-di
+    fund_name: Trend DI Fundo de Investimento em Cotas Renda Fixa Simples Responsabilidade Limitada
+    cnpj: 45.278.833/0001-57
+    manager: XP Vista Asset Management Ltda.
+    doc_type: lamina
+    source_url: https://xpasset-files.s3.amazonaws.com/TRENDDIFICFIRF45278833000157.pdf
+    reference_date: 2026-10-31
+    notes: Rolling URL, one-page monthly lamina (about 170 KB) published by XP Asset.
+
+  - doc_id: trend-di_regulamento_cvm555
+    fund_id: trend-di
+    fund_name: Trend DI Fundo de Investimento em Cotas Renda Fixa Simples Responsabilidade Limitada
+    cnpj: 45.278.833/0001-57
+    manager: XP Vista Asset Management Ltda.
+    doc_type: regulamento
+    source_url: https://data-api.prd.anbima.com.br/web-bff/v2/fundos/F0000670936/documentos/F0000670936_Regulamento.pdf
+    reference_date: null
+    notes: >-
+      About 168 KB, 15 pages. Hosted by ANBIMA, not by the manager. It is the pre-RCVM 175
+      regulation (cites Instrucao CVM 555); the fund adapted to RCVM 175 on 2025-03-24, so the
+      text may be outdated. Review before ingesting.
+
+  # ---------------------------------------------------------------------------------------
+  # 2. Itaú Privilège RF Referenciado DI (Itau) - renda fixa DI
+  # ---------------------------------------------------------------------------------------
+  - doc_id: itau-privilege-di_lamina_2026-10
+    fund_id: itau-privilege-di
+    fund_name: Itaú Privilège Renda Fixa Referenciado DI Fundo de Investimento Financeiro da Classe de Investimento em Cotas Responsabilidade Limitada
+    cnpj: 26.199.519/0001-34
+    manager: Itaú Unibanco Asset Management Ltda.
+    doc_type: lamina
+    source_url: https://itau-fn8-fundosdocumentos.cloud.itau.com.br/51679_COMUN.pdf
+    reference_date: 2026-10-31
+    notes: Rolling URL, 2-page monthly lamina (about 122 KB).
+
+  - doc_id: itau-privilege-di_regulamento
+    fund_id: itau-privilege-di
+    fund_name: Itaú Privilège Renda Fixa Referenciado DI Fundo de Investimento Financeiro da Classe de Investimento em Cotas Responsabilidade Limitada
+    cnpj: 26.199.519/0001-34
+    manager: Itaú Unibanco Asset Management Ltda.
+    doc_type: regulamento
+    source_url: https://itau-fn8-fundosdocumentos.cloud.itau.com.br/51679_REGUL.pdf
+    reference_date: null
+    notes: About 122 KB, 14 pages. Current regulation (RCVM 175 format); no version date on the cover.
+
+  # ---------------------------------------------------------------------------------------
+  # 4. Verde FIC FIM (Verde Asset) - multimercado macro
+  # ---------------------------------------------------------------------------------------
+  - doc_id: verde-fic-fim_lamina_2024-10
+    fund_id: verde-fic-fim
+    fund_name: Verde Fundo de Investimento Financeiro da Classe de Investimento em Cotas Multimercado Responsabilidade Limitada
+    cnpj: 22.187.946/0001-41
+    manager: Verde Asset Management S.A.
+    doc_type: lamina
+    source_url: https://www.verdeasset.com.br/public/files/laminas/158094/Verde-LAM.pdf
+    reference_date: 2024-10-31
+    notes: >-
+      About 68 KB, 3 pages. Last lamina published by Verde (October 2024; file last modified
+      2024-11-11), so it is older than the other documents.
+
+  - doc_id: verde-fic-fim_regulamento_2025-06
+    fund_id: verde-fic-fim
+    fund_name: Verde Fundo de Investimento Financeiro da Classe de Investimento em Cotas Multimercado Responsabilidade Limitada
+    cnpj: 22.187.946/0001-41
+    manager: Verde Asset Management S.A.
+    doc_type: regulamento
+    source_url: https://www.verdeasset.com.br/public/files/regulamentos/158094/Verde-REG.pdf
+    reference_date: 2025-06-17
+    notes: >-
+      About 239 KB, 16 pages. Minutes of the extraordinary meeting of 2025-06-17 followed by
+      the consolidated regulation (RCVM 175).
+
+  # ---------------------------------------------------------------------------------------
+  # 5. Dynamo Cougar FIA (Dynamo) - acoes
+  # ---------------------------------------------------------------------------------------
+  - doc_id: dynamo-cougar_regulamento_2025-05
+    fund_id: dynamo-cougar
+    fund_name: Dynamo Cougar Fundo de Investimento Financeiro
+    cnpj: 73.232.530/0001-39
+    manager: Dynamo Administração de Recursos Ltda.
+    doc_type: regulamento
+    source_url: https://www.dynamo.com.br/wp-content/uploads/2025/04/8.-Dynamo-Cougar-FIF-I-Regulamento-2025.05.02-final-cvm-site.pdf
+    reference_date: 2025-05-02
+    notes: About 360 KB, 18 pages. Regulation in force since 2025-05-02 (RCVM 175).
+
+  - doc_id: dynamo-cougar_outro_2025-06
+    fund_id: dynamo-cougar
+    fund_name: Dynamo Cougar Fundo de Investimento Financeiro
+    cnpj: 73.232.530/0001-39
+    manager: Dynamo Administração de Recursos Ltda.
+    doc_type: outro
+    source_url: https://www.dynamo.com.br/wp-content/uploads/2025/08/Demonstracao-de-Desempenho-ResCVM175_SupC_2025-06_Cougar-CIA.pdf
+    reference_date: 2025-06-30
+    notes: >-
+      About 181 KB, 2 pages. Performance statement (Demonstracao de Desempenho) as of
+      2025-06-30. Included because Dynamo publishes no lamina for this fund (see pending).
+
+  # ---------------------------------------------------------------------------------------
+  # 6. HGLG11 - CSHG Logística, today Pátria Log FII (Pátria) - FII de tijolo
+  # ---------------------------------------------------------------------------------------
+  - doc_id: hglg11_regulamento_2026-10
+    fund_id: hglg11
+    fund_name: Pátria Log - Fundo de Investimento Imobiliário - Responsabilidade Limitada
+    cnpj: 11.728.688/0001-47
+    manager: Pátria Investimentos Ltda.
+    doc_type: regulamento
+    source_url: https://fnet.bmfbovespa.com.br/fnet/publico/downloadDocumento?id=1338215
+    reference_date: 2026-10-01
+    notes: Fundos.NET id 1338215, about 222 KB. Latest active "Regulamento" filing.
+
+  - doc_id: hglg11_outro_2026-10
+    fund_id: hglg11
+    fund_name: Pátria Log - Fundo de Investimento Imobiliário - Responsabilidade Limitada
+    cnpj: 11.728.688/0001-47
+    manager: Pátria Investimentos Ltda.
+    doc_type: outro
+    source_url: https://fnet.bmfbovespa.com.br/fnet/publico/downloadDocumento?id=1390465
+    reference_date: 2026-10-30
+    notes: Fundos.NET id 1390465, about 2.5 MB. Relatorio Gerencial (management report) of October 2026.
+
+  - doc_id: hglg11_outro_2025-12
+    fund_id: hglg11
+    fund_name: Pátria Log - Fundo de Investimento Imobiliário - Responsabilidade Limitada
+    cnpj: 11.728.688/0001-47
+    manager: Pátria Investimentos Ltda.
+    doc_type: outro
+    source_url: https://fnet.bmfbovespa.com.br/fnet/publico/downloadDocumento?id=1151661
+    reference_date: 2025-12-31
+    notes: >-
+      Fundos.NET id 1151661, about 254 KB. Annual financial statements (Demonstracoes
+      Financeiras) for 2025, added in place of the informe mensal, which is XML-only.
+
+  # ---------------------------------------------------------------------------------------
+  # 7. KNCR11 - Kinea Rendimentos Imobiliários FII (Kinea) - FII de papel
+  # ---------------------------------------------------------------------------------------
+  - doc_id: kncr11_regulamento_2026-05
+    fund_id: kncr11
+    fund_name: Kinea Rendimentos Imobiliários Fundo de Investimento Imobiliário Responsabilidade Limitada
+    cnpj: 16.706.958/0001-32
+    manager: Kinea Investimentos Ltda.
+    doc_type: regulamento
+    source_url: https://fnet.bmfbovespa.com.br/fnet/publico/downloadDocumento?id=1182090
+    reference_date: 2026-05-07
+    notes: Fundos.NET id 1182090, about 374 KB. Latest "Regulamento" filing.
+
+  - doc_id: kncr11_outro_2026-10
+    fund_id: kncr11
+    fund_name: Kinea Rendimentos Imobiliários Fundo de Investimento Imobiliário Responsabilidade Limitada
+    cnpj: 16.706.958/0001-32
+    manager: Kinea Investimentos Ltda.
+    doc_type: outro
+    source_url: https://fnet.bmfbovespa.com.br/fnet/publico/downloadDocumento?id=1387208
+    reference_date: 2026-10-30
+    notes: Fundos.NET id 1387208, about 1.2 MB. Relatorio Gerencial (management report) of October 2026.
+
+  - doc_id: kncr11_outro_2026-06
+    fund_id: kncr11
+    fund_name: Kinea Rendimentos Imobiliários Fundo de Investimento Imobiliário Responsabilidade Limitada
+    cnpj: 16.706.958/0001-32
+    manager: Kinea Investimentos Ltda.
+    doc_type: outro
+    source_url: https://fnet.bmfbovespa.com.br/fnet/publico/downloadDocumento?id=1329253
+    reference_date: 2026-06-30
+    notes: >-
+      Fundos.NET id 1329253, about 972 KB. Financial statements (Demonstracoes Financeiras) as
+      of 2026-06-30, added in place of the informe mensal, which is XML-only.
+
+# -----------------------------------------------------------------------------------------
+# PENDING (not downloadable as official public PDFs on 2026-11-29)
+# -----------------------------------------------------------------------------------------
+#
+# 3. Sparta Top FIC FIF RF Credito Privado LP (CNPJ 14.188.162/0001-00, Sparta) - lamina and
+#    regulamento. The manager's site (sparta.com.br/uploads/...) sits behind a Cloudflare bot
+#    challenge (HTTP 403 for scripts), so a plain download is not possible, and the bot check
+#    was not bypassed. The only reachable lamina is a May 2023 copy hosted by a distributor
+#    (sofisadireto.com.br), which is neither official nor current.
+#  - doc_id: sparta-top_lamina_TBD
+#  - doc_id: sparta-top_regulamento_TBD
+#
+# 5. Dynamo Cougar - lamina. Dynamo publishes no lamina for this fund (closed to new
+#    investors); a performance statement is included above instead.
+#
+# 6/7. HGLG11 and KNCR11 - informe mensal. Fundos.NET only serves the "Informe Mensal
+#    Estruturado" as XML (ids 1385439 for HGLG11 and 1381805 for KNCR11, October 2026), which
+#    is not a PDF, so it cannot go through the PDF pipeline. Financial statements were added
+#    as substitute "outro" documents.
