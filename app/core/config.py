@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     embedding_model: str = "text-embedding-3-small"
     embedding_dim: int = Field(default=1536, gt=0)
 
+    # Retrieval
+    retrieval_top_k: int = Field(default=8, ge=1, le=50)
+
     # Reranking
     reranker: Literal["none", "bge", "cohere"] = "none"
     reranker_model: str = "BAAI/bge-reranker-base"

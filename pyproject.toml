@@ -20,6 +20,7 @@ dependencies = [
     "pymupdf>=2.2",
     "tiktoken>=0.14.0",
     "pyyaml>=6.0.4",
+    "python-multipart>=0.0.34",
 ]
 
 [project.optional-dependencies]
