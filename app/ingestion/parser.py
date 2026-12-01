@@ -12,7 +12,7 @@ from app.core.schemas import Page
 logger = get_logger(__name__)
 
 MIN_PAGES_FOR_HEADER_REMOVAL = 3
-HEADER_FOOTER_LINES = 2
+HEADER_FOOTER_LINES = 6
 HEADER_FOOTER_THRESHOLD = 0.5
 
 _INLINE_SPACE_RE = re.compile(r"[ \t ]+")
@@ -59,15 +59,22 @@ def _non_empty_lines(text: str) -> list[str]:
     return [line for line in text.split("\n") if line.strip()]
 
 
-def _edge_indices(n_lines: int) -> set[int]:
-    """Indices of the first and last ``HEADER_FOOTER_LINES`` lines."""
-    first = range(min(HEADER_FOOTER_LINES, n_lines))
-    last = range(max(0, n_lines - HEADER_FOOTER_LINES), n_lines)
-    return set(first) | set(last)
+def _edge_indices(lines: list[str]) -> set[int]:
+    """Indices of the header/footer candidate lines of one page.
+
+    The window is the first and last ``HEADER_FOOTER_LINES`` lines, shrunk to a third of the
+    page so short pages keep their body. Lines made only of digits (``#`` after
+    normalization) are candidates only as the very first or last line: there they are page
+    numbers, deeper inside the window they are usually table values.
+    """
+    n = len(lines)
+    window = min(HEADER_FOOTER_LINES, max(1, n // 3))
+    candidates = set(range(min(window, n))) | set(range(max(0, n - window), n))
+    return {i for i in candidates if i in (0, n - 1) or _line_key(lines[i]) != "#"}
 
 
 def remove_repeated_headers_footers(texts: list[str]) -> list[str]:
-    """Drop lines repeated in the first/last 2 lines of more than 50% of the pages.
+    """Drop lines repeated near the top/bottom (see ``_edge_indices``) of over 50% of pages.
 
     Digits are normalized so "Página 3 de 10" matches "Página 4 de 10". Does nothing for
     documents with fewer than 3 pages.
@@ -78,14 +85,14 @@ def remove_repeated_headers_footers(texts: list[str]) -> list[str]:
     all_lines = [_non_empty_lines(t) for t in texts]
     counts: Counter[str] = Counter()
     for lines in all_lines:
-        counts.update({_line_key(lines[i]) for i in _edge_indices(len(lines))})
+        counts.update({_line_key(lines[i]) for i in _edge_indices(lines)})
     repeated = {k for k, n in counts.items() if n / len(texts) > HEADER_FOOTER_THRESHOLD}
     if not repeated:
         return list(texts)
 
     cleaned: list[str] = []
     for lines in all_lines:
-        edges = _edge_indices(len(lines))
+        edges = _edge_indices(lines)
         kept = [
             line for i, line in enumerate(lines) if not (i in edges and _line_key(line) in repeated)
         ]
