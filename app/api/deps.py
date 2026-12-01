@@ -12,6 +12,13 @@ from app.agent.base import Answerer
 from app.agent.simple_rag import SimpleRAG
 from app.core.config import Settings
 from app.core.interfaces import EmbeddingClient, LLMClient
+from app.core.tracing import (
+    TracedLLMClient,
+    TracedReranker,
+    TracedRetriever,
+    Tracer,
+    build_tracer,
+)
 from app.retrieval.base import Retriever
 
 
@@ -26,6 +33,12 @@ class Container:
     _llm: LLMClient | None = field(default=None, repr=False)
     _retriever: Retriever | None = field(default=None, repr=False)
     _answerer: Answerer | None = field(default=None, repr=False)
+    _tracer: Tracer | None = field(default=None, repr=False)
+
+    def tracer(self) -> Tracer:
+        if self._tracer is None:
+            self._tracer = build_tracer(self.settings)
+        return self._tracer
 
     def embedder(self) -> EmbeddingClient:
         if self._embedder is None:
@@ -38,7 +51,8 @@ class Container:
         if self._llm is None:
             from app.core.llm_openai import OpenAILLMClient
 
-            self._llm = OpenAILLMClient(self.settings)
+            llm: LLMClient = OpenAILLMClient(self.settings)
+            self._llm = TracedLLMClient(llm) if self.tracer().enabled else llm
         return self._llm
 
     def retriever(self) -> Retriever:
@@ -49,13 +63,19 @@ class Container:
             from app.retrieval.vector import VectorRetriever
 
             reranker = None if self.settings.reranker == "none" else build_reranker(self.settings)
-            self._retriever = HybridRetriever(
-                [
-                    VectorRetriever(self.session_factory, self.embedder()),
-                    BM25Retriever(self.session_factory),
-                ],
-                reranker=reranker,
-            )
+            retrievers: list[Retriever] = [
+                VectorRetriever(self.session_factory, self.embedder()),
+                BM25Retriever(self.session_factory),
+            ]
+            traced = self.tracer().enabled
+            if traced:
+                retrievers = [
+                    TracedRetriever(r, f"retrieval.{type(r).__name__}") for r in retrievers
+                ]
+                if reranker is not None:
+                    reranker = TracedReranker(reranker)
+            hybrid: Retriever = HybridRetriever(retrievers, reranker=reranker)
+            self._retriever = TracedRetriever(hybrid, "retrieval") if traced else hybrid
         return self._retriever
 
     def answerer(self) -> Answerer:
@@ -79,6 +99,10 @@ def get_settings_dep(container: ContainerDep) -> Settings:
 
 def get_session_factory(container: ContainerDep) -> async_sessionmaker[AsyncSession]:
     return container.session_factory
+
+
+def get_tracer(container: ContainerDep) -> Tracer:
+    return container.tracer()
 
 
 def get_embedder(container: ContainerDep) -> EmbeddingClient:
