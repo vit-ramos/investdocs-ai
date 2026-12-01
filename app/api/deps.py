@@ -80,16 +80,26 @@ class Container:
 
     def answerer(self) -> Answerer:
         if self._answerer is None:
+            from app.agent.guardrails import GuardedAnswerer
+
+            inner: Answerer
             if self.settings.agent_mode == "graph":
                 from app.agent.graph import GraphAgent
 
-                self._answerer = GraphAgent(
-                    self.retriever(), self.llm(), max_steps=self.settings.agent_max_steps
+                inner = GraphAgent(
+                    self.retriever(),
+                    self.llm(),
+                    max_steps=self.settings.agent_max_steps,
+                    min_evidence_score=self.settings.min_evidence_score,
                 )
             else:
-                self._answerer = SimpleRAG(
-                    self.retriever(), self.llm(), k=self.settings.retrieval_top_k
+                inner = SimpleRAG(
+                    self.retriever(),
+                    self.llm(),
+                    k=self.settings.retrieval_top_k,
+                    min_evidence_score=self.settings.min_evidence_score,
                 )
+            self._answerer = GuardedAnswerer(inner)
         return self._answerer
 
 

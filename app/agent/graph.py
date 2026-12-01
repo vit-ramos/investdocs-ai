@@ -17,6 +17,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from pydantic import BaseModel
 
+from app.agent.guardrails import finalize_answer, has_enough_evidence, refusal
 from app.agent.prompts import (
     AGENT_ANSWER_SYSTEM_PROMPT,
     AGENT_SYSTEM_PROMPT,
@@ -24,7 +25,6 @@ from app.agent.prompts import (
     build_agent_user_prompt,
     format_agent_chunks,
 )
-from app.agent.simple_rag import build_citations, refusal
 from app.agent.state import AgentAnswer, AgentState, initial_state
 from app.agent.tools import (
     TOOL_SPECS,
@@ -68,13 +68,18 @@ class GraphAgent:
     """``Answerer`` that lets the LLM call tools in a loop, then writes a cited answer."""
 
     def __init__(
-        self, retriever: Retriever, llm: LLMClient, max_steps: int = DEFAULT_MAX_STEPS
+        self,
+        retriever: Retriever,
+        llm: LLMClient,
+        max_steps: int = DEFAULT_MAX_STEPS,
+        min_evidence_score: float = 0.0,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be >= 1")
         self._retriever = retriever
         self._llm = llm
         self._max_steps = max_steps
+        self._min_evidence_score = min_evidence_score
         self._graph = self._build()
 
     # --- nodes ---------------------------------------------------------------------------
@@ -125,8 +130,8 @@ class GraphAgent:
 
     async def _answer(self, state: AgentState) -> dict[str, Any]:
         chunks = list(state["chunks"].values())
-        if not chunks:
-            logger.info("agent_refused", reason="no_chunks")
+        if not has_enough_evidence(chunks, self._min_evidence_score):
+            logger.info("agent_refused", reason="insufficient_evidence", chunks=len(chunks))
             return {"final": refusal()}
 
         result = await self._llm.complete(
@@ -146,16 +151,11 @@ class GraphAgent:
         )
         parsed = result.parsed
         if not isinstance(parsed, AgentAnswer):
-            logger.warning("agent_refused", reason="unparsed_output")
-            return {"final": refusal()}
-        if parsed.refused:
-            logger.info("agent_refused", reason="llm")
-            return {"final": refusal()}
-        citations = build_citations(parsed.cited_chunk_ids, chunks)
-        if not citations:
-            logger.info("agent_refused", reason="no_valid_citations", cited=parsed.cited_chunk_ids)
-            return {"final": refusal()}
-        return {"final": AskResponse(answer=parsed.answer, citations=citations, refused=False)}
+            return {"final": finalize_answer(None, [], False, chunks, source="agent")}
+        final = finalize_answer(
+            parsed.answer, parsed.cited_chunk_ids, parsed.refused, chunks, source="agent"
+        )
+        return {"final": final}
 
     async def _limit(self, state: AgentState) -> dict[str, Any]:
         logger.info("agent_refused", reason="max_steps", steps=state["steps"])

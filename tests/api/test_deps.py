@@ -24,7 +24,7 @@ def container(**settings) -> Container:
 
 @pytest.mark.parametrize(("mode", "expected"), [("graph", GraphAgent), ("simple", SimpleRAG)])
 def test_agent_mode_selects_answerer(mode, expected):
-    answerer = container(agent_mode=mode).answerer()
+    answerer = container(agent_mode=mode).answerer().inner
     assert type(answerer) is expected
 
 
@@ -37,10 +37,10 @@ def test_default_agent_mode_is_graph(monkeypatch):
         _llm=FakeLLMClient([]),
         _retriever=FakeRetriever(),
     )
-    assert isinstance(c.answerer(), GraphAgent)
+    assert isinstance(c.answerer().inner, GraphAgent)
 
 
 def test_graph_agent_uses_configured_max_steps():
-    answerer = container(agent_mode="graph", agent_max_steps=2).answerer()
+    answerer = container(agent_mode="graph", agent_max_steps=2).answerer().inner
     assert isinstance(answerer, GraphAgent)
     assert answerer._max_steps == 2

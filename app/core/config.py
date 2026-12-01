@@ -25,6 +25,8 @@ class Settings(BaseSettings):
 
     # Retrieval
     retrieval_top_k: int = Field(default=8, ge=1, le=50)
+    # Refuse when the best retrieval/rerank score is below this (0 = disabled; calibrate in T17)
+    min_evidence_score: float = Field(default=0.0, ge=0.0)
 
     # Reranking
     reranker: Literal["none", "bge", "cohere"] = "none"

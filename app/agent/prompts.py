@@ -9,6 +9,12 @@ REFUSAL_MESSAGE = (
     "pergunta com segurança."
 )
 
+ADVICE_REFUSAL_MESSAGE = (
+    "Não posso fazer recomendação de investimento personalizada. Posso responder perguntas "
+    "objetivas sobre o que os documentos dos fundos dizem, como taxas, política de "
+    "investimento, prazos de resgate e rentabilidade divulgada."
+)
+
 NO_ADVICE_NOTICE = (
     "As respostas se baseiam apenas nos documentos públicos dos fundos e não são recomendação "
     "de investimento."
