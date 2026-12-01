@@ -1,0 +1,61 @@
+# Ambiente local: PostgreSQL 16 + pgvector e a API.
+# Uso: make up  (ou docker compose -f infra/docker-compose.yml up -d)
+# Credenciais de desenvolvimento apenas; não usar em produção.
+
+name: investdocs
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: investdocs
+      POSTGRES_PASSWORD: investdocs
+      POSTGRES_DB: investdocs
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U investdocs -d investdocs"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # Sobrescreve o DATABASE_URL do .env: dentro da rede do compose o host é "db".
+      DATABASE_URL: postgresql+asyncpg://investdocs:investdocs@db:5432/investdocs
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Opcional: docker compose -f infra/docker-compose.yml --profile ui up -d
+  ui:
+    profiles: ["ui"]
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+      args:
+        EXTRAS: "--extra ui"
+    command: ["python", "-m", "app.ui"]
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "7860:7860"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  db_data:
