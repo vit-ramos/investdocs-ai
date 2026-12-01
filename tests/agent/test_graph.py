@@ -283,3 +283,23 @@ def test_render_search_output_lists_chunk_metadata():
     text, chunks = render_tool_output(SearchDocsOutput(chunks=[chunk("c9", page=7)]))
     assert "id: c9 | fundo: fundo_a | documento: fundo_a_lamina.pdf | página: 7" in text
     assert [c.chunk_id for c in chunks] == ["c9"]
+
+
+async def test_tool_calls_are_traced():
+    from app.core.tracing import Tracer
+    from tests.core.test_tracing import FakeBackend
+
+    backend = FakeBackend()
+    llm = FakeLLMClient(
+        [
+            tool_call("search_docs", query="taxa"),
+            final(),
+            AgentAnswer(answer="0,5% a.a.", cited_chunk_ids=["c1"]),
+        ]
+    )
+    with Tracer(backend).start_trace("ask"):
+        await GraphAgent(FakeRetriever([chunk("c1")]), llm).answer("taxa?")
+    (root,) = backend.roots
+    (tool,) = [n for n in root.children if n.kind == "tool"]
+    assert tool.name == "tool:search_docs" and tool.input["query"] == "taxa"
+    assert tool.fields["output"]["chunks"][0]["chunk_id"] == "c1"

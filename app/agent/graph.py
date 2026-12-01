@@ -34,6 +34,7 @@ from app.agent.tools import (
     ToolError,
     execute_tool,
 )
+from app.core import tracing
 from app.core.interfaces import LLMClient, Message, ToolCall
 from app.core.logging import get_logger
 from app.core.schemas import AskResponse, RetrievedChunk
@@ -98,7 +99,10 @@ class GraphAgent:
         # Keep the user's fund filter when the LLM searches without one.
         if call.name == "search_docs" and fund_ids and not arguments.get("fund_ids"):
             arguments["fund_ids"] = fund_ids
-        return await execute_tool(call.name, arguments, self._retriever)
+        with tracing.span(f"tool:{call.name}", kind="tool", input=arguments) as sp:
+            output = await execute_tool(call.name, arguments, self._retriever)
+            sp.update(output=output.model_dump(mode="json"))
+        return output
 
     async def _tools(self, state: AgentState) -> dict[str, Any]:
         messages = list(state["messages"])
