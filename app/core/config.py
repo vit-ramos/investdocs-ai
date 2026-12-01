@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     cohere_api_key: SecretStr = SecretStr("")
     cohere_rerank_model: str = "rerank-multilingual-v3.0"
 
+    # Agent
+    agent_mode: Literal["graph", "simple"] = "graph"
+    agent_max_steps: int = Field(default=5, ge=1, le=20)
+
     # Langfuse
     langfuse_enabled: bool = False
     langfuse_public_key: str = ""

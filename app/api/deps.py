@@ -80,9 +80,16 @@ class Container:
 
     def answerer(self) -> Answerer:
         if self._answerer is None:
-            self._answerer = SimpleRAG(
-                self.retriever(), self.llm(), k=self.settings.retrieval_top_k
-            )
+            if self.settings.agent_mode == "graph":
+                from app.agent.graph import GraphAgent
+
+                self._answerer = GraphAgent(
+                    self.retriever(), self.llm(), max_steps=self.settings.agent_max_steps
+                )
+            else:
+                self._answerer = SimpleRAG(
+                    self.retriever(), self.llm(), k=self.settings.retrieval_top_k
+                )
         return self._answerer
 
 
