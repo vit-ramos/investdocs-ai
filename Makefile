@@ -1,4 +1,4 @@
-.PHONY: install lint format test test-integration up down
+.PHONY: install lint format test test-integration up down ui
 
 COMPOSE = docker compose -f infra/docker-compose.yml
 
@@ -18,6 +18,9 @@ test:
 
 test-integration:
 	uv run pytest -m integration
+
+ui:
+	uv run --extra ui python -m app.ui
 
 up:
 	$(COMPOSE) up -d

@@ -4,11 +4,15 @@
 
 ARG PYTHON_VERSION=3.12
 ARG UV_VERSION=0.13.10
+# Optional extras to install, e.g. "--extra ui" (empty by default).
+ARG EXTRAS=""
 
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
 
 # ---- builder: resolve e instala dependências num venv em /app/.venv ----
 FROM python:${PYTHON_VERSION}-slim AS builder
+
+ARG EXTRAS
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -21,12 +25,12 @@ WORKDIR /app
 
 # Camada cacheável: só dependências (muda apenas quando pyproject.toml/uv.lock mudam).
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN uv sync --frozen --no-dev --no-install-project ${EXTRAS}
 
 # Código do projeto e instalação do pacote "app" no venv.
 COPY README.md ./
 COPY app ./app
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev ${EXTRAS}
 
 # ---- runtime: imagem enxuta, sem uv, usuário não-root ----
 FROM python:${PYTHON_VERSION}-slim AS runtime
