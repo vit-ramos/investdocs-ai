@@ -13,11 +13,18 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.datastructures import UploadFile
 
 from app.agent.base import Answerer
-from app.api.deps import get_answerer, get_embedder, get_session_factory, require_admin
+from app.api.deps import (
+    get_answerer,
+    get_embedder,
+    get_session_factory,
+    get_tracer,
+    require_admin,
+)
 from app.core.interfaces import EmbeddingClient
-from app.core.logging import get_logger
+from app.core.logging import get_logger, get_request_id
 from app.core.repository import Repository
 from app.core.schemas import AskRequest, AskResponse, DocType, DocumentMeta
+from app.core.tracing import Tracer
 from app.ingestion.fetch import MAX_PDF_BYTES, FetchError, fetch_pdf
 from app.ingestion.parser import PDFParseError
 from app.ingestion.pipeline import IngestionError, sha256_file
@@ -57,9 +64,26 @@ async def list_funds(session_factory: SessionFactoryDep) -> list[FundOut]:
 
 @router.post("/ask")
 async def ask(
-    body: AskRequest, answerer: Annotated[Answerer, Depends(get_answerer)]
+    body: AskRequest,
+    answerer: Annotated[Answerer, Depends(get_answerer)],
+    tracer: Annotated[Tracer, Depends(get_tracer)],
 ) -> AskResponse:
-    return await answerer.answer(body.question, body.fund_ids)
+    with tracer.start_trace(
+        "ask",
+        input={"question": body.question, "fund_ids": body.fund_ids},
+        metadata={"request_id": get_request_id()},
+    ) as trace:
+        response = await answerer.answer(body.question, body.fund_ids)
+        trace.update(
+            output={
+                "answer": response.answer,
+                "refused": response.refused,
+                "citations": len(response.citations),
+            }
+        )
+        if trace.trace_id:
+            response = response.model_copy(update={"trace_id": trace.trace_id})
+        return response
 
 
 class IngestRequest(BaseModel):

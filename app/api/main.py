@@ -111,6 +111,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         try:
             yield
         finally:
+            app.state.container.tracer().shutdown()
             await engine.dispose()
 
     app = FastAPI(
