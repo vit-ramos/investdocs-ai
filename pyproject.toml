@@ -28,6 +28,9 @@ rerank = [
     "cohere>=7.3.2",
     "sentence-transformers>=6.3.0",
 ]
+ui = [
+    "gradio>=5",
+]
 
 [dependency-groups]
 dev = [
