@@ -36,6 +36,9 @@ ui = [
 load = [
     "locust>=2.42,<3",
 ]
+eval = [
+    "ragas>=0.4.4,<0.5",
+]
 
 [dependency-groups]
 dev = [
