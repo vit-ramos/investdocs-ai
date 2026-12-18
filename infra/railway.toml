@@ -1,0 +1,33 @@
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "infra/Dockerfile"
+
+[deploy]
+numReplicas = 1
+healthcheckPath = "/health"
+healthcheckTimeout = 180
+startCommand = '''/bin/sh -ec '
+case "$RAILWAY_SERVICE_NAME" in
+  api)
+    export APP_ENV=production
+    python -c "from alembic import command; from alembic.config import Config; config = Config(); config.set_main_option(\"script_location\", \"app/core/migrations\"); command.upgrade(config, \"head\")"
+    exec uvicorn app.api.main:app --host 0.0.0.0 --port "$PORT" --no-proxy-headers
+    ;;
+  ui)
+    exec python -c "
+import os
+import gradio as gr
+import httpx
+import uvicorn
+from fastapi import FastAPI
+from app.ui import TIMEOUT_SECONDS, build_app, get_api_url
+
+app = FastAPI()
+app.add_api_route(\"/health\", lambda: {\"status\": \"ok\"})
+with httpx.Client(base_url=get_api_url(), timeout=TIMEOUT_SECONDS) as client:
+    app = gr.mount_gradio_app(app, build_app(client), path=\"/\")
+    uvicorn.run(app, host=\"0.0.0.0\", port=int(os.environ[\"PORT\"]))"
+    ;;
+  *) exit 64 ;;
+esac
+' '''

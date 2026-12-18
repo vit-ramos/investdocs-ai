@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -20,6 +21,8 @@ from app.api.deps import (
     get_tracer,
     require_admin,
 )
+from app.api.rate_limit import limit_ask
+from app.api.ssrf import PublicPDFTransport
 from app.core.interfaces import EmbeddingClient
 from app.core.logging import get_logger, get_request_id
 from app.core.repository import Repository
@@ -62,7 +65,7 @@ async def list_funds(session_factory: SessionFactoryDep) -> list[FundOut]:
     return [FundOut(fund_id=fid, fund_name=name) for fid, name in funds]
 
 
-@router.post("/ask")
+@router.post("/ask", dependencies=[Depends(limit_ask)])
 async def ask(
     body: AskRequest,
     answerer: Annotated[Answerer, Depends(get_answerer)],
@@ -181,7 +184,11 @@ async def ingest(
             meta_in = _validate_meta(payload)
             path = Path(tmp) / f"{meta_in.doc_id}.pdf"
             try:
-                await fetch_pdf(meta_in.source_url, path)
+                await fetch_pdf(meta_in.source_url, path, transport=PublicPDFTransport())
+            except httpx.InvalidURL as exc:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, "URL de origem inválida."
+                ) from exc
             except FetchError as exc:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
         else:
