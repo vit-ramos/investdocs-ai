@@ -33,6 +33,9 @@ rerank = [
 ui = [
     "gradio>=5",
 ]
+load = [
+    "locust>=2.42,<3",
+]
 
 [dependency-groups]
 dev = [
