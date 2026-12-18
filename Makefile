@@ -1,4 +1,4 @@
-.PHONY: install lint format test test-integration up down ui eval-validate eval-ragas eval-refusal
+.PHONY: install lint format test test-integration up down ui eval-validate eval-ragas eval-refusal eval-experiments
 
 COMPOSE = docker compose -f infra/docker-compose.yml
 
@@ -27,6 +27,11 @@ eval-ragas:
 
 eval-refusal:
 	uv run python -m eval.refusal_eval $(ARGS)
+
+EXPERIMENT_EXTRAS = $(if $(filter --dry-run,$(ARGS)),,--extra rerank $(if $(filter --faithfulness,$(ARGS)),--extra eval))
+
+eval-experiments:
+	uv run $(EXPERIMENT_EXTRAS) python -m eval.run_experiments $(ARGS)
 
 ui:
 	uv run --extra ui python -m app.ui

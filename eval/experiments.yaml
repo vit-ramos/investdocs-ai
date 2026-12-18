@@ -1,0 +1,13 @@
+experiments:
+  - name: vector
+    retrieval: vector
+    reranker: none
+  - name: bm25
+    retrieval: bm25
+    reranker: none
+  - name: hybrid
+    retrieval: hybrid
+    reranker: none
+  - name: hybrid+rerank
+    retrieval: hybrid
+    reranker: bge

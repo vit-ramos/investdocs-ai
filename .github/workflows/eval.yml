@@ -1,0 +1,112 @@
+name: Avaliação de fumaça
+
+"on":
+  workflow_dispatch:
+  schedule:
+    - cron: '0 12 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Ragas e recusas
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: investdocs
+          POSTGRES_PASSWORD: investdocs
+          POSTGRES_DB: investdocs
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U investdocs -d investdocs"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://investdocs:investdocs@localhost:5432/investdocs
+      LANGFUSE_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verificar credenciais e conjuntos de avaliação
+        id: prerequisites
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          ready=true
+          if [[ -z "$OPENAI_API_KEY" ]]; then
+            echo "::warning::Avaliação ignorada porque o secret OPENAI_API_KEY está ausente."
+            ready=false
+          fi
+          for dataset in golden adversarial; do
+            if [[ ! -s "eval/datasets/${dataset}.jsonl" ]]; then
+              echo "::warning::Avaliação ignorada porque eval/datasets/${dataset}.jsonl está ausente ou vazio."
+              ready=false
+            fi
+          done
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+
+      - name: Instalar uv
+        if: steps.prerequisites.outputs.ready == 'true'
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Instalar dependências
+        if: steps.prerequisites.outputs.ready == 'true'
+        run: uv sync --locked --extra eval
+
+      - name: Restaurar cache dos PDFs
+        if: steps.prerequisites.outputs.ready == 'true'
+        id: pdf-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw/
+          key: manifest-pdfs-${{ hashFiles('data/manifest.yaml', 'data/manifest.lock.json') }}
+
+      - name: Baixar PDFs do manifesto
+        if: steps.prerequisites.outputs.ready == 'true' && steps.pdf-cache.outputs.cache-hit != 'true'
+        run: uv run --no-sync python -m scripts.download_docs
+
+      - name: Salvar cache dos PDFs
+        if: steps.prerequisites.outputs.ready == 'true' && steps.pdf-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: data/raw/
+          key: ${{ steps.pdf-cache.outputs.cache-primary-key }}
+
+      - name: Migrar banco e ingerir PDFs
+        if: steps.prerequisites.outputs.ready == 'true'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          uv run --no-sync alembic upgrade head
+          uv run --no-sync python -m app.ingestion
+
+      - name: Rodar Ragas e avaliação de recusas
+        if: steps.prerequisites.outputs.ready == 'true'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          uv run --no-sync python -m eval.ragas_eval --pipeline api --subset 10
+          adversarial_sample="$RUNNER_TEMP/adversarial-smoke.jsonl"
+          awk 'NF { print; if (++count == 10) exit }' eval/datasets/adversarial.jsonl > "$adversarial_sample"
+          uv run --no-sync python -m eval.refusal_eval --subset 10 --adversarial "$adversarial_sample"
+
+      - name: Verificar limiares
+        if: steps.prerequisites.outputs.ready == 'true'
+        run: uv run --no-sync python -m eval.check_thresholds
+
+      - name: Publicar relatórios
+        if: always() && steps.prerequisites.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-smoke
+          path: |
+            eval/results/*.md
+            eval/results/latest.json
+            eval/results/refusals.json
