@@ -1,0 +1,67 @@
+name: Deploy Railway
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: railway-production
+  cancel-in-progress: false
+
+jobs:
+  check-token:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.token.outputs.ready }}
+    steps:
+      - id: token
+        if: env.RAILWAY_TOKEN != ''
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: echo 'ready=true' >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: check-token
+    if: needs.check-token.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Confirmar que o commit continua na ponta da main
+        id: main
+        run: |
+          tip=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$tip" = "$(git rev-parse HEAD)" ]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.main.outputs.current == 'true'
+        with:
+          node-version: 22
+
+      - name: Instalar Railway CLI
+        if: steps.main.outputs.current == 'true'
+        run: npm install --global @railway/cli
+
+      - name: Publicar API e UI
+        if: steps.main.outputs.current == 'true'
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
+        run: |
+          : "${RAILWAY_PROJECT_ID:?Defina RAILWAY_PROJECT_ID nas variáveis do GitHub Actions}"
+          railway up --project "$RAILWAY_PROJECT_ID" --environment production --service api
+          railway up --project "$RAILWAY_PROJECT_ID" --environment production --service ui

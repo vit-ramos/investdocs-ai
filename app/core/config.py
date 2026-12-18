@@ -45,7 +45,10 @@ class Settings(BaseSettings):
     langfuse_host: str = "https://cloud.langfuse.com"
 
     # API
+    app_env: Literal["development", "production"] = "development"
     admin_api_key: SecretStr = SecretStr("change-me")
+    ask_rate_limit: str = Field(default="10/minute", pattern=r"^[1-9][0-9]{0,8}/minute$")
+    trust_railway_proxy: bool = False
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
 

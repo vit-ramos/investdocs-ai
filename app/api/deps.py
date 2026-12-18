@@ -136,5 +136,10 @@ def require_admin(
 ) -> None:
     """Reject the request unless ``X-API-Key`` equals ``ADMIN_API_KEY`` (constant-time)."""
     expected = settings.admin_api_key.get_secret_value()
-    if not x_api_key or not expected or not secrets.compare_digest(x_api_key, expected):
+    if (
+        not x_api_key
+        or not expected.strip()
+        or (settings.app_env == "production" and expected.strip() == "change-me")
+        or not secrets.compare_digest(x_api_key.encode(), expected.encode())
+    ):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid or missing X-API-Key")
