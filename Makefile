@@ -27,3 +27,18 @@ up:
 
 down:
 	$(COMPOSE) down
+
+.PHONY: load-test
+load-test:
+	@run_dir=$$(mktemp -d "$${TMPDIR:-/tmp}/investdocs-load.XXXXXX") || exit $$?; \
+	printf 'Artefatos da carga em %s\n' "$$run_dir"; \
+	load_status=0; \
+	uv run --extra load locust -f eval/load/locustfile.py --headless \
+		--host "$(or $(LOAD_HOST),http://127.0.0.1:8000)" -u 5 -r 5 \
+		--request-limit 200 --trace-file "$$run_dir/traces.json" \
+		--json-file "$$run_dir/stats" || load_status=$$?; \
+	if [ -f "$$run_dir/traces.json" ] && [ -f "$$run_dir/stats.json" ]; then \
+		uv run python -m eval.load.report --trace-file "$$run_dir/traces.json" \
+			--stats-file "$$run_dir/stats.json" || exit $$?; \
+	fi; \
+	exit $$load_status
