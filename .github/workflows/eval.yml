@@ -29,6 +29,7 @@ jobs:
     env:
       DATABASE_URL: postgresql+asyncpg://investdocs:investdocs@localhost:5432/investdocs
       LANGFUSE_ENABLED: "false"
+      CORPUS_RELEASE_TAG: corpus-2026-12
     steps:
       - uses: actions/checkout@v4
 
@@ -66,11 +67,11 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: data/raw/
-          key: manifest-pdfs-${{ hashFiles('data/manifest.yaml', 'data/manifest.lock.json') }}
+          key: manifest-pdfs-${{ env.CORPUS_RELEASE_TAG }}-${{ hashFiles('data/manifest.yaml', 'data/manifest.lock.json') }}
 
       - name: Baixar PDFs do manifesto
-        if: steps.prerequisites.outputs.ready == 'true' && steps.pdf-cache.outputs.cache-hit != 'true'
-        run: uv run --no-sync python -m scripts.download_docs
+        if: steps.prerequisites.outputs.ready == 'true'
+        run: uv run --no-sync python -m scripts.download_docs --source release --release-tag "$CORPUS_RELEASE_TAG"
 
       - name: Salvar cache dos PDFs
         if: steps.prerequisites.outputs.ready == 'true' && steps.pdf-cache.outputs.cache-hit != 'true'

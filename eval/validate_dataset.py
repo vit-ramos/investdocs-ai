@@ -37,32 +37,33 @@ def validate_datasets(
                     except ValidationError as exc:
                         errors.append(f"{location}: item inválido ({exc})")
                         continue
-                    if item.doc is None:
-                        continue
-                    if item.doc not in documents:
-                        errors.append(f"{location}: documento ausente do manifesto ({item.doc})")
-                        continue
-                    if item.doc not in page_counts:
-                        pdf = raw_dir / item.doc
-                        page_counts[item.doc] = None
-                        try:
-                            pdf.stat()
-                            with pymupdf.open(pdf) as document:
-                                if not document.is_pdf:
-                                    raise ValueError("o arquivo não é um PDF")
-                                page_counts[item.doc] = document.page_count
-                        except FileNotFoundError:
-                            missing.append(f"PDF ausente, páginas não verificadas ({pdf})")
-                        except (OSError, RuntimeError, ValueError) as exc:
-                            errors.append(f"{location}: erro ao ler {pdf} ({exc})")
-                    last_page = page_counts[item.doc]
-                    if last_page is not None:
-                        invalid = sorted({page for page in item.pages if page > last_page})
-                        if invalid:
+                    for source in item.sources:
+                        if source.doc not in documents:
                             errors.append(
-                                f"{location}: páginas inexistentes em {item.doc} "
-                                f"({invalid}, total de páginas: {last_page})"
+                                f"{location}: documento ausente do manifesto ({source.doc})"
                             )
+                            continue
+                        if source.doc not in page_counts:
+                            pdf = raw_dir / source.doc
+                            page_counts[source.doc] = None
+                            try:
+                                pdf.stat()
+                                with pymupdf.open(pdf) as document:
+                                    if not document.is_pdf:
+                                        raise ValueError("o arquivo não é um PDF")
+                                    page_counts[source.doc] = document.page_count
+                            except FileNotFoundError:
+                                missing.append(f"PDF ausente, páginas não verificadas ({pdf})")
+                            except (OSError, RuntimeError, ValueError) as exc:
+                                errors.append(f"{location}: erro ao ler {pdf} ({exc})")
+                        last_page = page_counts[source.doc]
+                        if last_page is not None:
+                            invalid = sorted({page for page in source.pages if page > last_page})
+                            if invalid:
+                                errors.append(
+                                    f"{location}: páginas inexistentes em {source.doc} "
+                                    f"({invalid}, total de páginas: {last_page})"
+                                )
         except (OSError, UnicodeError) as exc:
             errors.append(f"{path}: falha ao ler o conjunto ({exc})")
     return count, errors, missing

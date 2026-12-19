@@ -11,6 +11,7 @@ from app.core.schemas import (
     GoldenItem,
     Page,
     RetrievedChunk,
+    SourceRef,
 )
 
 SHA = "a" * 64
@@ -156,6 +157,7 @@ def test_golden_factual_requires_doc_and_pages():
         id="1", question="q", expected_answer="a", fund_id="f", doc="a.pdf", pages=[3], kind="calc"
     )
     assert ok.pages == [3]
+    assert ok.sources == [SourceRef(doc="a.pdf", pages=[3])]
     with pytest.raises(ValidationError):
         GoldenItem(id="1", question="q", expected_answer="a", doc="a.pdf", kind="factual")
     with pytest.raises(ValidationError):
@@ -167,8 +169,25 @@ def test_golden_adversarial_without_source():
     assert g.doc is None
     assert g.fund_id is None
     assert g.pages == []
+    assert g.sources == []
     with pytest.raises(ValidationError):
         GoldenItem(id="9", question="q", expected_answer="a", pages=[0], kind="adversarial")
+
+
+def test_golden_accepts_multiple_sources_and_consistent_legacy_fields():
+    sources = [SourceRef(doc="a.pdf", pages=[1, 2]), SourceRef(doc="b.pdf", pages=[3])]
+    fields = dict(id="1", question="q", expected_answer="a", kind="comparison", sources=sources)
+    item = GoldenItem.model_validate(fields)
+    assert item.sources == sources
+    assert GoldenItem.model_validate_json(item.model_dump_json()) == item
+    item = GoldenItem.model_validate({**fields, "doc": "a.pdf", "pages": [2, 1]})
+    assert item.sources == sources
+    with pytest.raises(ValidationError, match="must match the first source"):
+        GoldenItem.model_validate({**fields, "doc": "b.pdf", "pages": [3]})
+    with pytest.raises(ValidationError, match="must match the first source"):
+        GoldenItem.model_validate({**fields, "doc": "a.pdf", "pages": [1]})
+    with pytest.raises(ValidationError):
+        GoldenItem.model_validate({**fields, "sources": [{"doc": "a.pdf", "pages": []}]})
 
 
 def test_json_roundtrips():

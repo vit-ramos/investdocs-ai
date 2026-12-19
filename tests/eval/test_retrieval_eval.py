@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from app.core.schemas import GoldenItem, RetrievedChunk
+from app.core.schemas import GoldenItem, RetrievedChunk, SourceRef
 from app.retrieval.base import Retriever
 from eval.retrieval_eval import (
     RetrievalReport,
@@ -141,6 +141,24 @@ async def test_without_fund_filter_no_fund_ids_are_sent() -> None:
     assert all(call["fund_ids"] is None for call in retriever.calls)
 
 
+async def test_cross_fund_recall_covers_each_source_without_primary_fund_filter() -> None:
+    item = GoldenItem(
+        id="c2",
+        question="q-c2",
+        expected_answer="a",
+        fund_id="F1",
+        sources=[SourceRef(doc="a.pdf", pages=[2]), SourceRef(doc="b.pdf", pages=[4])],
+        kind="comparison",
+    )
+    retriever = FakeRetriever({"q-c2": [chunk("b.pdf", 4, "F2"), chunk("a.pdf", 2, "F1")]})
+    report = await run_retrieval_eval(retriever, [item], ks=(1, 2), use_fund_filter=True)
+
+    assert retriever.calls[0]["fund_ids"] is None
+    assert report.hit_at == {1: 1.0, 2: 1.0}
+    assert report.source_recall_at == {1: 0.5, 2: 1.0}
+    assert report.by_kind["comparison"].source_recall_at == report.source_recall_at
+
+
 async def test_metrics_and_breakdown_by_kind() -> None:
     report = await run_retrieval_eval(make_retriever(), make_items())
 
@@ -194,8 +212,11 @@ async def test_write_report_creates_json_and_markdown(tmp_path) -> None:
     assert restored == report
 
     markdown = md_path.read_text(encoding="utf-8")
-    assert "| Grupo | Itens | hit@1 | hit@3 | hit@5 | hit@10 | MRR |" in markdown
-    assert "| Geral | 4 | 0.250 | 0.750 | 0.750 | 0.750 | 0.458 |" in markdown
+    assert "source_recall@1 | source_recall@3 | source_recall@5 | source_recall@10" in markdown
+    assert (
+        "| Geral | 4 | 0.250 | 0.750 | 0.750 | 0.750 | 0.250 | 0.750 | 0.750 | 0.750 | 0.458 |"
+        in (markdown)
+    )
     assert "| factual | 2 |" in markdown
     assert "| comparison | 1 |" in markdown
     assert "| calc | 1 |" in markdown
@@ -215,6 +236,7 @@ def test_write_report_rejects_path_like_name(tmp_path) -> None:
         ks=[1],
         n_items=0,
         hit_at={1: 0.0},
+        source_recall_at={1: 0.0},
         mrr=0.0,
         by_kind={},
         items=[],

@@ -96,7 +96,7 @@ export function getMockAskResponse(
         "Considerando a taxa de administração anual de 0,20% a.a. informada na lâmina do Trend DI Simples FIRF (outubro de 2026), sobre um saldo hipotético constante de R$ 10.000,00 o valor aproximado em um ano seria de R$ 20,00 (R$ 10.000,00 × 0,002).",
       citations: [
         {
-          doc: "trend-di_lamina_2026-10.pdf",
+          doc: "trend-di_lamina_2026-11.pdf",
           page: 1,
           snippet:
             "Taxa de Administração: 0,20% ao ano sobre o patrimônio líquido do fundo, provisionada diariamente e paga mensalmente.",
@@ -129,7 +129,7 @@ export function getMockAskResponse(
         "Na lâmina de outubro de 2026 do Itaú Privilège DI FIC FI, a rentabilidade acumulada em 12 meses informada é de 10,0%, frente a 10,5% do CDI no mesmo período — uma diferença de 0,5 ponto percentual abaixo do indicador de referência.",
       citations: [
         {
-          doc: "itau-privilege-di_lamina_2026-10.pdf",
+          doc: "itau-privilege-di_lamina_2026-11.pdf",
           page: 1,
           snippet:
             "Rentabilidade acumulada nos últimos 12 meses: Fundo 10,0% | CDI no mesmo período: 10,5% (equivalente a 95,2% do CDI).",
@@ -152,7 +152,7 @@ export function getMockAskResponse(
         "Conforme a lâmina do Trend DI Simples FIRF (referência outubro de 2026), a taxa de administração anual é de 0,20% ao ano, sem cobrança de taxa de performance, com aplicação inicial mínima de R$ 100,00 e resgate em D+0.",
       citations: [
         {
-          doc: "trend-di_lamina_2026-10.pdf",
+          doc: "trend-di_lamina_2026-11.pdf",
           page: 1,
           snippet:
             "Taxa de Administração: 0,20% a.a. | Taxa de Performance: Não há | Aplicação mínima inicial: R$ 100,00 | Liquidez de resgate: cotização em D+0 e pagamento em D+0.",
@@ -191,7 +191,7 @@ export function getMockAskResponse(
       "Nos documentos dos fundos disponíveis (lâminas e regulamentos de referência), as políticas de taxa de administração variam de 0,20% a.a. (Trend DI Simples FIRF) a 1,10% a.a. (Vértice Multimercado Crédito Privado), com prazos de resgate entre D+0 nos fundos DI e D+30 no multimercado.",
     citations: [
       {
-        doc: "trend-di_lamina_2026-10.pdf",
+        doc: "trend-di_lamina_2026-11.pdf",
         page: 1,
         snippet:
           "Trend DI Simples FIRF — Taxa de Administração: 0,20% a.a., liquidez diária (D+0), perfil conservador em renda fixa soberana.",

@@ -1,6 +1,6 @@
 import pytest
 
-from app.core.schemas import GoldenItem, RetrievedChunk
+from app.core.schemas import GoldenItem, RetrievedChunk, SourceRef
 from eval.metrics import (
     aggregate,
     first_relevant_rank,
@@ -8,6 +8,7 @@ from eval.metrics import (
     is_relevant,
     item_metrics,
     reciprocal_rank,
+    source_recall_at_k,
 )
 
 
@@ -57,6 +58,7 @@ def test_is_relevant_accepts_any_expected_page() -> None:
 def test_is_relevant_is_false_for_adversarial_item_without_doc() -> None:
     item = GoldenItem(id="adv", question="?", expected_answer="", kind="adversarial")
     assert not is_relevant(RIGHT, item)
+    assert source_recall_at_k([RIGHT], item, 1) == 0.0
 
 
 def test_hit_at_k_relevant_in_position_1() -> None:
@@ -96,9 +98,32 @@ def test_first_relevant_rank_returns_position_or_none() -> None:
     assert first_relevant_rank([OTHER], item) is None
 
 
-def test_item_metrics_contains_hit_keys_and_mrr() -> None:
+def test_item_metrics_for_a_single_source() -> None:
     metrics = item_metrics([OTHER, RIGHT], golden(), ks=(1, 3))
-    assert metrics == {"hit@1": 0.0, "hit@3": 1.0, "mrr": 0.5}
+    assert metrics == {
+        "hit@1": 0.0,
+        "hit@3": 1.0,
+        "source_recall@1": 0.0,
+        "source_recall@3": 1.0,
+        "mrr": 0.5,
+    }
+
+
+def test_item_metrics_for_multiple_sources_count_each_source_once() -> None:
+    item = GoldenItem(
+        id="comparison",
+        question="Qual tem a taxa mais alta?",
+        expected_answer="O primeiro fundo.",
+        kind="comparison",
+        sources=[SourceRef(doc="doc.pdf", pages=[3]), SourceRef(doc="outro.pdf", pages=[2, 3])],
+    )
+    retrieved = [OTHER, chunk("outro.pdf", 2), chunk("outro.pdf", 3), RIGHT]
+    assert hit_at_k(retrieved, item, 1) == 0.0
+    assert hit_at_k(retrieved, item, 2) == 1.0
+    assert reciprocal_rank(retrieved, item) == 0.5
+    assert source_recall_at_k(retrieved, item, 1) == 0.0
+    assert source_recall_at_k(retrieved, item, 3) == 0.5
+    assert source_recall_at_k(retrieved, item, 4) == 1.0
 
 
 def test_aggregate_averages_rows() -> None:

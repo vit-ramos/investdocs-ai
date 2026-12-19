@@ -2,11 +2,12 @@
 
 Usage:
     python -m scripts.download_docs --manifest data/manifest.yaml --out data/raw \
-        [--only DOC_ID] [--dry-run] [--force]
+        [--source release|origin] [--release-tag TAG] [--only DOC_ID] [--dry-run] [--force]
 
 The lock file ``manifest.lock.json`` lives next to the manifest and records the sha256, size
 and download time of each file. A document is skipped when the file exists and its hash
-matches the lock.
+matches the lock. Downloads must match the lock unless `--source origin --update-lock`
+is explicitly requested.
 """
 
 import argparse
@@ -15,6 +16,8 @@ import sys
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal
+from urllib.parse import quote
 
 import httpx
 
@@ -31,6 +34,8 @@ USER_AGENT = "investdocs-ai/0.1"
 MAX_BYTES = 50 * 1024 * 1024
 TIMEOUT = httpx.Timeout(60.0, connect=15.0)
 CHUNK = 64 * 1024
+RELEASE_BASE_URL = "https://github.com/vit-ramos/investdocs-ai/releases/download"
+DEFAULT_RELEASE_TAG = "corpus-2026-12"
 
 
 class DownloadError(Exception):
@@ -58,10 +63,12 @@ def is_up_to_date(entry: ManifestEntry, out_dir: Path, lock: dict[str, LockEntry
     return locked is not None and path.is_file() and sha256_file(path) == locked.sha256
 
 
-def fetch_pdf(client: httpx.Client, url: str, dest: Path) -> tuple[str, int]:
+def fetch_pdf(
+    client: httpx.Client, url: str, dest: Path, *, expected_sha256: str | None
+) -> tuple[str, int]:
     """Stream ``url`` to ``dest`` atomically; return ``(sha256, size)``.
 
-    Raises DownloadError (and writes nothing) on HTTP errors, non-PDF content or oversize files.
+    Raises DownloadError without replacing dest when the request or PDF validation fails.
     """
     dest.parent.mkdir(parents=True, exist_ok=True)
     h = hashlib.sha256()
@@ -85,9 +92,15 @@ def fetch_pdf(client: httpx.Client, url: str, dest: Path) -> tuple[str, int]:
                     tmp.write(chunk)
         if size == 0:
             raise DownloadError(f"empty response: {url}")
+        sha = h.hexdigest()
+        if expected_sha256 is not None and sha != expected_sha256:
+            raise DownloadError(
+                f"SHA-256 mismatch (document drift): expected {expected_sha256}, got {sha}. "
+                "Verify the document edition before updating the manifest and lock."
+            )
         tmp_path.replace(dest)
         tmp_path = None
-        return h.hexdigest(), size
+        return sha, size
     except httpx.HTTPError as exc:
         raise DownloadError(f"request failed for {url}: {exc}") from exc
     finally:
@@ -113,10 +126,16 @@ def run(
     only: str | None = None,
     dry_run: bool = False,
     force: bool = False,
+    source: Literal["release", "origin"] = "release",
+    release_tag: str = DEFAULT_RELEASE_TAG,
+    update_lock: bool = False,
     client: httpx.Client | None = None,
     lock_path: Path | None = None,
 ) -> int:
     """Download documents; return the process exit code (0 ok, 1 if any failed)."""
+    if update_lock and source != "origin":
+        print("error: --update-lock requires --source origin", file=sys.stderr)
+        return 2
     manifest = load_manifest(manifest_path)
     entries = manifest.documents
     if only is not None:
@@ -136,20 +155,35 @@ def run(
                 counts["skipped"] += 1
                 print(f"skip     {entry.doc_id} (up to date)")
                 continue
+            url = entry.source_url
+            if source == "release":
+                url = f"{RELEASE_BASE_URL}/{quote(release_tag, safe='')}/{entry.filename}"
             if dry_run:
-                size = remote_size(client, entry.source_url)
+                size = remote_size(client, url)
                 size_txt = f"{size / 1024:.0f} KB" if size is not None else "size unknown"
                 counts["planned"] += 1
                 print(f"would download {entry.doc_id} -> {entry.filename} ({size_txt})")
                 continue
             try:
-                sha, size = fetch_pdf(client, entry.source_url, out_dir / entry.filename)
+                locked = lock.get(entry.doc_id)
+                expected_sha256 = None
+                if not update_lock:
+                    if locked is None:
+                        raise DownloadError("missing lock entry; verify the manifest and lock")
+                    expected_sha256 = locked.sha256
+                sha, size = fetch_pdf(
+                    client,
+                    url,
+                    out_dir / entry.filename,
+                    expected_sha256=expected_sha256,
+                )
             except DownloadError as exc:
                 counts["failed"] += 1
                 print(f"FAILED   {entry.doc_id}: {exc}", file=sys.stderr)
                 continue
-            lock[entry.doc_id] = LockEntry(sha256=sha, bytes=size, downloaded_at=utc_now())
-            save_lock(lock_path, lock)
+            if update_lock and (locked is None or locked.sha256 != sha or locked.bytes != size):
+                lock[entry.doc_id] = LockEntry(sha256=sha, bytes=size, downloaded_at=utc_now())
+                save_lock(lock_path, lock)
             counts["downloaded"] += 1
             print(f"download {entry.doc_id} ({size / 1024:.0f} KB, sha256 {sha[:12]})")
     finally:
@@ -168,8 +202,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--only", metavar="DOC_ID", help="download a single document")
     parser.add_argument("--dry-run", action="store_true", help="list what would be downloaded")
     parser.add_argument("--force", action="store_true", help="download even if up to date")
+    parser.add_argument("--source", choices=("release", "origin"), default="release")
+    parser.add_argument("--release-tag", default=DEFAULT_RELEASE_TAG)
+    parser.add_argument(
+        "--update-lock", action="store_true", help="accept new checksums from the origin"
+    )
     args = parser.parse_args(argv)
-    return run(args.manifest, args.out, only=args.only, dry_run=args.dry_run, force=args.force)
+    return run(
+        args.manifest,
+        args.out,
+        only=args.only,
+        dry_run=args.dry_run,
+        force=args.force,
+        source=args.source,
+        release_tag=args.release_tag,
+        update_lock=args.update_lock,
+    )
 
 
 if __name__ == "__main__":
