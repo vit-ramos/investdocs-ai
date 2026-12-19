@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings
 from app.core.db import create_engine, create_session_factory
 from app.core.interfaces import EmbeddingClient
-from app.core.llm_openai import OpenAIEmbeddingClient
+from app.core.providers import build_embedding_client
 from app.core.schemas import RetrievedChunk
 from app.core.tracing import TracedReranker, TracedRetriever
 from app.retrieval.base import Reranker, Retriever
@@ -51,7 +51,7 @@ def build_retriever(
     retrievers: list[Retriever] = []
     if mode in ("vector", "hybrid"):
         if embedder is None:
-            embedder = OpenAIEmbeddingClient(settings)
+            embedder = build_embedding_client(settings)
         retrievers.append(VectorRetriever(session_factory, embedder))
     if mode in ("bm25", "hybrid"):
         retrievers.append(BM25Retriever(session_factory))

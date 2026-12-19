@@ -33,6 +33,8 @@ Na aba **Variables**, configure estes valores. O caminho do Dockerfile é relati
 | API | `PORT` | `8000` |
 | API | `DATABASE_URL` | `postgresql+asyncpg://${{postgres.POSTGRES_USER}}:${{postgres.POSTGRES_PASSWORD}}@${{postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/${{postgres.POSTGRES_DB}}` |
 | API | `OPENAI_API_KEY` | Chave de um projeto OpenAI para a demo |
+| API | `LLM_PROVIDER` / `EMBEDDING_PROVIDER` | Opcional; use provedores gratuitos conforme [providers.md](providers.md) |
+| API | `CORS_ORIGINS` | Origem(ns) do frontend web, separadas por vírgula (padrão `http://localhost:3000`) |
 | API | `ADMIN_API_KEY` | Segredo novo, independente da senha do banco, para `X-API-Key` no `/ingest` |
 | API | `ASK_RATE_LIMIT` | `10/minute`, ajustável no formato `N/minute` |
 | API | `TRUST_RAILWAY_PROXY` | `true` para o domínio HTTP público do Railway |

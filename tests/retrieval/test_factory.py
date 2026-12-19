@@ -19,7 +19,7 @@ def test_factory_creates_each_mode(mode, expected, monkeypatch):
     def unexpected_embedder(settings):
         pytest.fail("BM25 does not need an embedding client")
 
-    monkeypatch.setattr(factory, "OpenAIEmbeddingClient", unexpected_embedder)
+    monkeypatch.setattr(factory, "build_embedding_client", unexpected_embedder)
     retriever = factory.build_retriever(
         Settings(_env_file=None, reranker="none"),
         mode=mode,

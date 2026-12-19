@@ -20,6 +20,7 @@ from app.core.db import create_engine, create_session_factory
 from app.core.fakes import FakeEmbeddingClient
 from app.core.interfaces import EmbeddingClient
 from app.core.logging import configure_logging
+from app.core.providers import embedding_model_name
 from app.ingestion.manifest import ManifestEntry, load_lock, load_manifest
 from app.ingestion.parser import PDFParseError
 from app.ingestion.pipeline import (
@@ -35,11 +36,12 @@ from app.ingestion.pipeline import (
 def _build_embedder(settings: Settings, fake: bool) -> EmbeddingClient:
     if fake:
         return FakeEmbeddingClient(dim=settings.embedding_dim)
-    if not settings.openai_api_key.get_secret_value():
-        raise SystemExit("OPENAI_API_KEY is not set (use --fake-embeddings for a dry local run)")
-    from app.core.llm_openai import OpenAIEmbeddingClient
+    from app.core.providers import ProviderConfigError, build_embedding_client
 
-    return OpenAIEmbeddingClient(settings, batch_size=100)
+    try:
+        return build_embedding_client(settings, batch_size=100)
+    except ProviderConfigError as exc:
+        raise SystemExit(f"{exc} (or use --fake-embeddings for a dry local run)") from exc
 
 
 def _select(entries: list[ManifestEntry], only: str | None) -> list[ManifestEntry]:
@@ -116,7 +118,7 @@ async def run(args: argparse.Namespace) -> int:
     finally:
         await engine.dispose()
 
-    print(format_summary(results, failures, settings.embedding_model, args.fake_embeddings))
+    print(format_summary(results, failures, embedding_model_name(settings), args.fake_embeddings))
     return 1 if failures else 0
 
 
