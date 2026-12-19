@@ -8,6 +8,7 @@ interface PageSectionProps {
   children: ReactNode;
   className?: string;
   headingLevel?: "h1" | "h2";
+  contained?: boolean;
 }
 
 /**
@@ -22,15 +23,19 @@ export function PageSection({
   children,
   className = "",
   headingLevel = "h2",
+  contained = true,
 }: PageSectionProps) {
   const HeadingTag = headingLevel;
   const headingId = id ? `${id}-heading` : undefined;
+  const containerClasses = contained
+    ? "mx-auto w-full max-w-5xl px-4 sm:px-6"
+    : "w-full";
 
   return (
     <section
       id={id}
       aria-labelledby={title && headingId ? headingId : undefined}
-      className={`mx-auto w-full max-w-5xl px-4 sm:px-6 ${className}`.trim()}
+      className={`scroll-mt-24 ${containerClasses} ${className}`.trim()}
     >
       {(eyebrow || title || description) && (
         <div className="mb-5 sm:mb-6">
