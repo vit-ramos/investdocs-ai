@@ -83,3 +83,52 @@ jobs:
             exit 0
           fi
           exit "$status"
+
+  web:
+    name: Frontend Web (lint, typecheck, test, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verificar alterações em web/
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            web:
+              - 'web/**'
+
+      - name: Setup Node.js
+        if: steps.filter.outputs.web == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Instalar dependências
+        if: steps.filter.outputs.web == 'true'
+        run: npm ci
+
+      - name: Lint
+        if: steps.filter.outputs.web == 'true'
+        run: npm run lint
+
+      - name: Typecheck
+        if: steps.filter.outputs.web == 'true'
+        run: npm run typecheck
+
+      - name: Testes de componente
+        if: steps.filter.outputs.web == 'true'
+        run: npm test
+
+      - name: Build de produção (modo mock)
+        if: steps.filter.outputs.web == 'true'
+        env:
+          USE_MOCK: "1"
+        run: npm run build

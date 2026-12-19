@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#f8fafc, #0b0f17);
+  --surface: light-dark(#ffffff, #111827);
+  --surface-muted: light-dark(#f1f5f9, #1a2234);
+  --ink: light-dark(#0f172a, #f1f5f9);
+  --ink-muted: light-dark(#475569, #94a3b8);
+  --line: light-dark(#e2e8f0, #1f2937);
+  --line-strong: light-dark(#cbd5e1, #334155);
+
+  --accent: light-dark(#047857, #10b981);
+  --accent-hover: light-dark(#065f46, #34d399);
+  --accent-ink: light-dark(#ffffff, #042f2e);
+  --accent-text: light-dark(#047857, #34d399);
+  --accent-soft: light-dark(rgba(4, 120, 87, 0.1), rgba(16, 185, 129, 0.14));
+
+  --warn-text: light-dark(#b45309, #fbbf24);
+  --warn-soft: light-dark(rgba(217, 119, 6, 0.1), rgba(251, 191, 36, 0.12));
+  --warn-border: light-dark(rgba(180, 83, 9, 0.3), rgba(251, 191, 36, 0.35));
+
+  --danger-text: light-dark(#be123c, #fda4af);
+  --danger-soft: light-dark(rgba(225, 29, 72, 0.09), rgba(251, 113, 133, 0.12));
+  --danger-border: light-dark(rgba(190, 18, 60, 0.3), rgba(253, 164, 175, 0.35));
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+
+  --color-warn-text: var(--warn-text);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-border: var(--warn-border);
+
+  --color-danger-text: var(--danger-text);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
+
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Focus visible consistente e acessível */
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
