@@ -1,6 +1,5 @@
 from pathlib import Path
 
-import pymupdf
 import pytest
 
 from app.ingestion.parser import (
@@ -10,21 +9,9 @@ from app.ingestion.parser import (
     parse_pdf,
     remove_repeated_headers_footers,
 )
+from tests.ingestion.pdf_factory import make_pdf
 
 HEADER = "Fundo Exemplo - Regulamento"
-
-
-def _make_pdf(path: Path, pages: list[list[str]]) -> Path:
-    doc = pymupdf.open()
-    for lines in pages:
-        page = doc.new_page()
-        y = 72.0
-        for line in lines:
-            page.insert_text((72, y), line, fontname="helv", fontsize=11)
-            y += 16
-    doc.save(path)
-    doc.close()
-    return path
 
 
 @pytest.fixture
@@ -36,7 +23,7 @@ def sample_pdf(tmp_path: Path) -> Path:
         ["Ação, não, coração: acentuação preservada."],
     ]
     pages = [[HEADER, *body, f"Página {i} de 4"] for i, body in enumerate(bodies, start=1)]
-    return _make_pdf(tmp_path / "sample.pdf", pages)
+    return make_pdf(tmp_path / "sample.pdf", pages)
 
 
 def test_parse_pdf_end_to_end(sample_pdf: Path) -> None:
@@ -57,7 +44,7 @@ def test_parse_pdf_logs_empty_pages(sample_pdf: Path, capsys: pytest.CaptureFixt
 
 
 def test_parse_pdf_blank_page_keeps_numbering(tmp_path: Path) -> None:
-    pdf = _make_pdf(tmp_path / "b.pdf", [["Texto da primeira página."], [], ["Terceira."]])
+    pdf = make_pdf(tmp_path / "b.pdf", [["Texto da primeira página."], [], ["Terceira."]])
     pages = parse_pdf(pdf)
     assert [p.page_number for p in pages] == [1, 3]
 
@@ -106,3 +93,18 @@ def test_remove_headers_footers_requires_majority() -> None:
 def test_middle_lines_are_not_removed() -> None:
     texts = [f"a{i}\nb{i}\nrepetida\nc{i}\nd{i}" for i in "xyz"]
     assert remove_repeated_headers_footers(texts) == texts
+
+
+def test_multi_line_header_block_is_removed() -> None:
+    header = "FUNDO XPTO\nCNPJ 00.000.000/0001-00\nRegulamento\nEm vigor desde 2025"
+    words = "alfa beta gama delta épsilon zeta eta teta iota capa lambda mi".split()
+    bodies = [[f"{w} {'x' * p}" for w in words] for p in range(1, 5)]
+    texts = [header + "\n" + "\n".join(b) + f"\n{p} de 4" for p, b in enumerate(bodies, 1)]
+    assert remove_repeated_headers_footers(texts) == ["\n".join(b) for b in bodies]
+
+
+def test_number_only_lines_inside_window_are_kept() -> None:
+    # Table values near the bottom of the page must survive; the page number (last line) goes.
+    texts = [f"Título {p}\ncorpo\nmais\ntexto\naqui\n100\n200\n{p}" for p in range(1, 5)]
+    out = remove_repeated_headers_footers(texts)
+    assert all(t.endswith("\n100\n200") for t in out)
