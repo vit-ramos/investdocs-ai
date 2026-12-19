@@ -1,4 +1,5 @@
 import { getMockAskResponse, MOCK_FUNDS, MOCK_HEALTH } from "./mock-data";
+import { LLM_HEADERS, MOCK_PUBLIC_CONFIG, type ByokCredentials, type PublicConfig } from "./byok";
 import type {
   ApiErrorBody,
   AskRequest,
@@ -43,12 +44,24 @@ export function isClientMockMode(): boolean {
   return process.env.NEXT_PUBLIC_USE_MOCK === "1";
 }
 
-function getEndpointUrl(resource: "health" | "funds" | "ask"): string {
+function getEndpointUrl(resource: "health" | "funds" | "ask" | "config/public"): string {
   if (isDirectApiMode()) {
     const base = process.env.NEXT_PUBLIC_API_URL!.trim().replace(/\/+$/, "");
     return `${base}/${resource}`;
   }
   return `/api/${resource}`;
+}
+
+export async function fetchPublicConfig(signal?: AbortSignal): Promise<PublicConfig> {
+  if (isDirectApiMode() && isClientMockMode()) {
+    return MOCK_PUBLIC_CONFIG;
+  }
+
+  const resp = await fetch(getEndpointUrl("config/public"), { cache: "no-store", signal });
+  if (!resp.ok) {
+    throw await parseErrorResponse(resp);
+  }
+  return resp.json() as Promise<PublicConfig>;
 }
 
 async function parseErrorResponse(resp: Response): Promise<ApiClientError> {
@@ -162,6 +175,7 @@ export interface AskResult {
 export async function askQuestion(
   payload: AskRequest,
   signal?: AbortSignal,
+  credentials?: ByokCredentials | null,
 ): Promise<AskResult> {
   const startedAt = performance.now();
 
@@ -173,13 +187,21 @@ export async function askQuestion(
     };
   }
 
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (credentials) {
+    headers[LLM_HEADERS.provider] = credentials.provider;
+    headers[LLM_HEADERS.apiKey] = credentials.apiKey;
+    if (credentials.model) {
+      headers[LLM_HEADERS.model] = credentials.model;
+    }
+  }
+
   let resp: Response;
   try {
     resp = await fetch(getEndpointUrl("ask"), {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers,
+      redirect: credentials ? "error" : "follow",
       body: JSON.stringify({
         question: payload.question,
         fund_ids:

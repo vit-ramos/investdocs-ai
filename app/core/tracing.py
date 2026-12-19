@@ -11,7 +11,6 @@ Instrumentation is done with wrappers (``TracedLLMClient``, ``TracedRetriever``,
 
 import functools
 import inspect
-import sys
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
@@ -21,7 +20,7 @@ from pydantic import BaseModel
 
 from app.core.config import Settings
 from app.core.interfaces import LLMClient, LLMResult, Message, ToolSpec
-from app.core.logging import get_logger, trace_id_var
+from app.core.logging import get_logger, redact_secrets, redact_text, trace_id_var
 from app.core.schemas import RetrievedChunk
 from app.retrieval.base import Reranker, Retriever
 
@@ -104,7 +103,9 @@ class Span:
         if self._handle is None:
             return
         try:
-            self._handle.update(**{k: v for k, v in fields.items() if v is not None})
+            self._handle.update(
+                **redact_secrets({k: v for k, v in fields.items() if v is not None})
+            )
         except Exception as exc:  # noqa: BLE001 - tracing must never break a request
             logger.warning("tracing_update_failed", error=str(exc))
 
@@ -132,7 +133,9 @@ class Tracer:
         try:
             if self._backend is None:
                 raise RuntimeError("tracing disabled")
-            cm = self._backend.observe(name, kind, input, metadata)
+            cm = self._backend.observe(
+                redact_text(name), kind, redact_secrets(input), redact_secrets(metadata)
+            )
             span_ = Span(cm.__enter__())
         except Exception as exc:  # noqa: BLE001
             logger.warning("tracing_start_failed", name=name, error=str(exc))
@@ -143,7 +146,8 @@ class Tracer:
             if cm is not None:
                 span_.update(level="ERROR", status_message=f"{type(exc).__name__}: {exc}")
                 try:
-                    cm.__exit__(*sys.exc_info())
+                    # The backend must never auto-record the original exception or traceback.
+                    cm.__exit__(None, None, None)
                 except Exception as exit_exc:  # noqa: BLE001
                     logger.debug("tracing_end_failed", name=name, error=str(exit_exc))
             raise
@@ -261,11 +265,12 @@ def _summarize(value: Any, limit: int = 500) -> Any:
         return {str(k): _summarize(v, limit) for k, v in value.items()}
     if isinstance(value, list | tuple):
         return [_summarize(v, limit) for v in value[:20]]
-    if isinstance(value, str) and len(value) > limit:
-        return value[:limit] + "..."
+    if isinstance(value, str):
+        value = redact_text(value)
+        return value[:limit] + "..." if len(value) > limit else value
     if isinstance(value, int | float | bool | str) or value is None:
         return value
-    return repr(value)[:limit]
+    return redact_text(repr(value))[:limit]
 
 
 # --------------------------------------------------------------------------- wrappers

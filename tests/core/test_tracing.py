@@ -24,6 +24,7 @@ from app.core.tracing import (
     span,
     traced_tool,
 )
+from tests.conftest import FakeDemoQuota
 
 
 def chunk(cid: str, score: float = 0.8) -> RetrievedChunk:
@@ -114,7 +115,7 @@ def llm_result(model="gpt-4o-mini") -> LLMResult:
 
 def make_client(backend: FakeBackend | None, answerer=None) -> httpx.AsyncClient:
     container = Container(
-        settings=Settings(),
+        settings=Settings(openai_api_key="demo", _env_file=None),
         engine=None,  # type: ignore[arg-type]
         session_factory=None,  # type: ignore[arg-type]
         _embedder=FakeEmbeddingClient(),
@@ -122,6 +123,7 @@ def make_client(backend: FakeBackend | None, answerer=None) -> httpx.AsyncClient
         _tracer=Tracer(backend),
     )
     app = create_app(container=container)
+    app.state.demo_quota = FakeDemoQuota()
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     return httpx.AsyncClient(transport=transport, base_url="http://test")
 

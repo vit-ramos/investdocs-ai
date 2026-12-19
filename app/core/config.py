@@ -1,10 +1,21 @@
 """Application settings, loaded from environment variables and `.env`."""
 
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ChatProvider = Literal["openai", "openrouter", "gemini"]
+ModelName = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,149}$")]
+
+
+def default_byok_models() -> dict[ChatProvider, list[ModelName]]:
+    return {
+        "openai": ["gpt-4o-mini", "gpt-4.1-mini"],
+        "openrouter": ["openai/gpt-oss-120b:free", "openai/gpt-oss-120b"],
+        "gemini": ["gemini-3.5-flash-lite", "gemini-3.8-flash"],
+    }
 
 
 class Settings(BaseSettings):
@@ -24,7 +35,7 @@ class Settings(BaseSettings):
     embedding_dim: int = Field(default=1536, gt=0)
 
     # Provider selection (independent: e.g. chat on OpenRouter + embeddings on Gemini)
-    llm_provider: Literal["openai", "openrouter", "gemini"] = "openai"
+    llm_provider: ChatProvider = "openai"
     embedding_provider: Literal["openai", "gemini", "local"] = "openai"
 
     # OpenRouter (free `:free` models; no embeddings used from here)
@@ -71,6 +82,11 @@ class Settings(BaseSettings):
     app_env: Literal["development", "production"] = "development"
     admin_api_key: SecretStr = SecretStr("change-me")
     ask_rate_limit: str = Field(default="10/minute", pattern=r"^[1-9][0-9]{0,8}/minute$")
+    demo_daily_limit: int = Field(default=200, ge=0, le=2_147_483_647)
+    byok_rate_limit: str = Field(default="30/minute", pattern=r"^[1-9][0-9]{0,8}/minute$")
+    byok_allowed_models: dict[ChatProvider, list[ModelName]] = Field(
+        default_factory=default_byok_models
+    )
     trust_railway_proxy: bool = False
     # Comma-separated origins allowed by CORS (web frontend)
     cors_origins: str = "http://localhost:3000"

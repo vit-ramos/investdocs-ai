@@ -21,7 +21,9 @@ async def preflight(c, origin):
         headers={
             "Origin": origin,
             "Access-Control-Request-Method": "POST",
-            "Access-Control-Request-Headers": "content-type,x-api-key",
+            "Access-Control-Request-Headers": (
+                "content-type,x-api-key,x-llm-provider,x-llm-api-key,x-llm-model"
+            ),
         },
     )
 

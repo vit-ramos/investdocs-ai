@@ -129,9 +129,9 @@ def test_missing_key_gives_clear_error(kw, key):
 def test_container_validates_at_startup():
     from app.api.deps import Container
 
-    with pytest.raises(ProviderConfigError, match="OPENROUTER_API_KEY"):
+    with pytest.raises(ProviderConfigError, match="GEMINI_API_KEY"):
         Container(
-            settings=cfg(llm_provider="openrouter"),
+            settings=cfg(embedding_provider="gemini"),
             engine=None,  # type: ignore[arg-type]
             session_factory=None,  # type: ignore[arg-type]
         )

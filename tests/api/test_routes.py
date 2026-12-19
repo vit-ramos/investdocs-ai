@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from pydantic import SecretStr
 
 from app.agent.simple_rag import RAGAnswer, SimpleRAG
 from app.api import rate_limit, routes, ssrf
@@ -12,6 +13,7 @@ from app.core.config import Settings
 from app.core.fakes import FakeEmbeddingClient, FakeLLMClient
 from app.core.schemas import RetrievedChunk
 from app.ingestion.pipeline import IngestResult, IngestStatus
+from tests.conftest import FakeDemoQuota
 
 ADMIN_KEY = "segredo-de-teste"
 
@@ -59,7 +61,9 @@ def fake_session_factory(fail: bool = False):
 
 def make_client(llm_responses=(), chunks=None, db_fail=False, settings=None) -> httpx.AsyncClient:
     container = Container(
-        settings=settings or Settings(admin_api_key=ADMIN_KEY, _env_file=None),
+        settings=(settings or Settings(admin_api_key=ADMIN_KEY, _env_file=None)).model_copy(
+            update={"openai_api_key": SecretStr("demo")}
+        ),
         engine=None,  # type: ignore[arg-type]
         session_factory=fake_session_factory(db_fail),  # type: ignore[arg-type]
         _embedder=FakeEmbeddingClient(),
@@ -69,6 +73,7 @@ def make_client(llm_responses=(), chunks=None, db_fail=False, settings=None) -> 
         ),
     )
     app = create_app(container=container)
+    app.state.demo_quota = FakeDemoQuota()
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     return httpx.AsyncClient(transport=transport, base_url="http://test")
 

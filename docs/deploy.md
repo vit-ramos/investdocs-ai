@@ -53,6 +53,28 @@ Para habilitar tracing, configure `LANGFUSE_ENABLED=true`, `LANGFUSE_PUBLIC_KEY`
 `LANGFUSE_SECRET_KEY` e `LANGFUSE_HOST` na API. Os demais padrões estão em
 [`.env.example`](../.env.example).
 
+### Modo demo e BYOK
+
+Configure a chave de chat do provedor escolhido por `LLM_PROVIDER` no serviço da API.
+`DEMO_DAILY_LIMIT=200` limita o total de perguntas do demo até a próxima meia-noite UTC.
+`DEMO_DAILY_LIMIT=0` ou a ausência da chave de chat desativa o demo. O provedor de
+embeddings do corpus continua configurado no servidor, inclusive em instalações que usam só BYOK.
+Para chat Gemini em projetos novos, consulte os modelos atuais antes de definir `GEMINI_MODEL`.
+[Catálogo Gemini](https://aistudio.google.com/docs/models)
+
+A API cria a tabela `investdocs_demo_usage` na primeira consulta à cota. Ela contém somente
+o dia UTC e o número de perguntas admitidas. A role do PostgreSQL usada pela API deve poder
+criar essa tabela no schema ativo ou tê-la provisionada com permissão de leitura e escrita.
+O contador é compartilhado entre réplicas e permanece após reinício. Os limites por IP
+(`ASK_RATE_LIMIT=10/minute` e `BYOK_RATE_LIMIT=30/minute`) continuam na memória de cada processo.
+No modo proxy, a API aplica esses limites ao IP que a borda vê na chamada do proxy. No modo
+direto, a borda vê o IP da conexão do visitante.
+
+No deploy do Next.js com proxy, aponte `API_URL` para a URL HTTPS da API e deixe `USE_MOCK=0`.
+Mantenha a captura de cabeçalhos de requisição desativada também na infraestrutura do proxy e da API.
+Confira `GET /config/public` e os modelos permitidos antes de abrir o acesso público.
+[Configuração dos provedores](providers.md#modo-demo-e-byok)
+
 ## 3. Configure o GitHub Actions
 
 1. No Railway, abra **Project Settings → Tokens** e crie um token para `production`.

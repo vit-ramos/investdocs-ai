@@ -101,4 +101,43 @@ use `LLM_PRICES` (JSON, USD por 1M tokens, casamento por prefixo mais longo):
 ## CORS (frontend web)
 
 `CORS_ORIGINS` (separadas por vírgula, padrão `http://localhost:3000`). A API aceita `GET` e
-`POST`, sem credenciais.
+`POST`, sem credenciais de sessão. O preflight permite `X-LLM-Provider`, `X-LLM-Api-Key`
+e `X-LLM-Model`.
+
+## Modo demo e BYOK
+
+- **Demo.** Envie `POST /ask` sem os cabeçalhos `X-LLM-*` para usar o modelo e a chave de chat
+  configurados no servidor. `ASK_RATE_LIMIT` tem padrão de 10 perguntas por minuto por IP.
+  `DEMO_DAILY_LIMIT` tem padrão de 200 perguntas por dia UTC, somando todos os IPs e instâncias
+  que usam o mesmo PostgreSQL. Cada pergunta válida admitida consome uma vaga, inclusive se a
+  resposta falhar ou for recusada. Defina o limite como 0 para desativar o demo.
+- **BYOK (usar sua chave).** Envie `X-LLM-Provider` (`openai`, `openrouter` ou `gemini`) e
+  `X-LLM-Api-Key`. `X-LLM-Model` é opcional. `BYOK_RATE_LIMIT` tem padrão de 30 perguntas por
+  minuto por IP, com cota separada do demo. O provedor escolhido pode aplicar seus próprios limites.
+  O cliente de chat é criado para a pergunta e fechado ao terminar. Uma chave recusada ou sem
+  cota retorna um erro, sem transferir a consulta para a chave do servidor.
+
+`GET /config/public` informa se o demo está habilitado, a estimativa de vagas restantes
+(`null` se indisponível) e os modelos BYOK. `BYOK_ALLOWED_MODELS` é um JSON que substitui a lista
+padrão por inteiro. O primeiro modelo de cada lista é usado quando o cabeçalho de modelo é omitido.
+Para desativar um provedor BYOK, omita-o ou configure uma lista vazia.
+
+| Provedor | Modelos aceitos por padrão (na ordem) |
+|---|---|
+| OpenAI | `gpt-4o-mini`, `gpt-4.1-mini` |
+| OpenRouter | `openai/gpt-oss-120b:free`, `openai/gpt-oss-120b` |
+| Gemini | `gemini-3.5-flash-lite`, `gemini-3.8-flash` |
+
+Os modelos da lista foram escolhidos pelo suporte a tool calling. Disponibilidade, preço e
+cota dependem da conta e do provedor. [OpenAI](https://developers.openai.com/api/docs/models) ·
+[OpenRouter](https://openrouter.ai/openai/gpt-oss-120b:free) ·
+[Gemini](https://aistudio.google.com/docs/models)
+
+A chave BYOK é usada somente para autenticar o chat no endpoint oficial do provedor.
+O frontend mantém a chave em memória por padrão. A opção de lembrar usa o armazenamento de
+sessão da aba. O servidor não persiste a chave nem a inclui em logs, respostas ou traces.
+O Langfuse recebe `mode`, `provider` e `model`, além dos dados de tracing já existentes.
+
+As perguntas continuam sendo vetorizadas pelo modelo de embeddings configurado no servidor.
+O índice guarda vetores gerados por esse mesmo modelo. Usar outro modelo para a pergunta mudaria
+o espaço vetorial e tornaria a comparação com os documentos inválida, mesmo com a mesma dimensão.

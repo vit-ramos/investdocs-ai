@@ -9,10 +9,24 @@ from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from app.api.byok import AskError
 from app.core.config import get_settings
 from app.core.db import create_engine, create_session_factory
 
 _ROOT = Path(__file__).resolve().parent.parent
+
+
+class FakeDemoQuota:
+    def __init__(self):
+        self.used = 0
+
+    async def consume(self, _factory, limit):
+        if self.used >= limit:
+            raise AskError(429, "demo_exhausted", "O demo atingiu o limite de hoje. Use sua chave.")
+        self.used += 1
+
+    async def remaining(self, _factory, limit):
+        return max(0, limit - self.used)
 
 
 @pytest.fixture(autouse=True)

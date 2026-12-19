@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.agent.base import Answerer
 from app.agent.simple_rag import SimpleRAG
-from app.core.config import Settings
+from app.core.config import ChatProvider, Settings
 from app.core.interfaces import EmbeddingClient, LLMClient
 from app.core.providers import (
     build_embedding_client,
@@ -37,8 +37,7 @@ class Container:
     _tracer: Tracer | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
-        # Fail at startup (not on the first request) when a chosen provider has no key.
-        validate_provider_settings(self.settings)
+        validate_provider_settings(self.settings, chat=False)
 
     def tracer(self) -> Tracer:
         if self._tracer is None:
@@ -75,31 +74,34 @@ class Container:
 
     def answerer(self) -> Answerer:
         if self._answerer is None:
-            from app.agent.guardrails import GuardedAnswerer
+            self._answerer = self.build_answerer(self.llm(), self.settings.llm_provider)
+        return self._answerer
 
-            simple = SimpleRAG(
-                self.retriever(),
-                self.llm(),
-                k=self.settings.retrieval_top_k,
+    def build_answerer(self, llm: LLMClient, provider: ChatProvider) -> Answerer:
+        from app.agent.guardrails import GuardedAnswerer
+
+        retriever = self.retriever()
+        simple = SimpleRAG(
+            retriever,
+            llm,
+            k=self.settings.retrieval_top_k,
+            min_evidence_score=self.settings.min_evidence_score,
+        )
+        inner: Answerer = simple
+        if self.settings.agent_mode == "graph":
+            from app.agent.graph import GraphAgent
+
+            inner = GraphAgent(
+                retriever,
+                llm,
+                max_steps=self.settings.agent_max_steps,
                 min_evidence_score=self.settings.min_evidence_score,
             )
-            inner: Answerer = simple
-            if self.settings.agent_mode == "graph":
-                from app.agent.graph import GraphAgent
+            if provider != "openai":
+                from app.agent.fallback import ToolFallbackAnswerer
 
-                inner = GraphAgent(
-                    self.retriever(),
-                    self.llm(),
-                    max_steps=self.settings.agent_max_steps,
-                    min_evidence_score=self.settings.min_evidence_score,
-                )
-                if self.settings.llm_provider != "openai":
-                    # Free models may reject tools: degrade to simple RAG instead of failing.
-                    from app.agent.fallback import ToolFallbackAnswerer
-
-                    inner = ToolFallbackAnswerer(inner, simple)
-            self._answerer = GuardedAnswerer(inner)
-        return self._answerer
+                inner = ToolFallbackAnswerer(inner, simple)
+        return GuardedAnswerer(inner)
 
 
 def get_container(request: Request) -> Container:

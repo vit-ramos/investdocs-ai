@@ -1,6 +1,8 @@
 """HTTP routes: health, funds, ask and (admin) ingest."""
 
 import tempfile
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Any
@@ -10,24 +12,29 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.datastructures import UploadFile
 
 from app.agent.base import Answerer
+from app.api.byok import AskError, ByokCredentials
 from app.api.deps import (
+    ContainerDep,
     get_answerer,
     get_embedder,
     get_session_factory,
     get_tracer,
     require_admin,
 )
-from app.api.rate_limit import limit_ask
+from app.api.rate_limit import DemoQuotaDep, demo_enabled, limit_ask
 from app.api.ssrf import PublicPDFTransport
+from app.core.config import ChatProvider
 from app.core.interfaces import EmbeddingClient
-from app.core.logging import get_logger, get_request_id
+from app.core.logging import get_logger, get_request_id, redact_secrets
+from app.core.providers import ByokProviderError, build_byok_llm, llm_model_name
 from app.core.repository import Repository
 from app.core.schemas import AskRequest, AskResponse, DocType, DocumentMeta
-from app.core.tracing import Tracer
+from app.core.tracing import TracedLLMClient, Tracer
 from app.ingestion.fetch import MAX_PDF_BYTES, FetchError, fetch_pdf
 from app.ingestion.parser import PDFParseError
 from app.ingestion.pipeline import IngestionError, sha256_file
@@ -65,18 +72,80 @@ async def list_funds(session_factory: SessionFactoryDep) -> list[FundOut]:
     return [FundOut(fund_id=fid, fund_name=name) for fid, name in funds]
 
 
-@router.post("/ask", dependencies=[Depends(limit_ask)])
+class PublicConfig(BaseModel):
+    demo_enabled: bool
+    demo_remaining_today: int | None
+    byok_models: dict[ChatProvider, list[str]]
+
+
+@router.get("/config/public")
+async def public_config(container: ContainerDep, quota: DemoQuotaDep) -> PublicConfig:
+    settings = container.settings
+    enabled = quota is None or demo_enabled(container)
+    remaining: int | None = None if enabled else 0
+    if enabled and quota is not None:
+        try:
+            remaining = await quota.remaining(container.session_factory, settings.demo_daily_limit)
+        except (SQLAlchemyError, OSError):
+            logger.warning("demo_quota_unavailable")
+            remaining = None
+    return PublicConfig(
+        demo_enabled=enabled,
+        demo_remaining_today=remaining,
+        byok_models={
+            provider: models for provider, models in settings.byok_allowed_models.items() if models
+        },
+    )
+
+
+@asynccontextmanager
+async def _request_answerer(
+    container: ContainerDep, credentials: ByokCredentials | None, tracer: Tracer
+) -> AsyncIterator[Answerer]:
+    if credentials is None:
+        yield get_answerer(container)
+        return
+    async with build_byok_llm(
+        container.settings, credentials.provider, credentials.model, credentials.key
+    ) as llm:
+        if tracer.enabled:
+            llm = TracedLLMClient(
+                llm,
+                provider=credentials.provider,
+                model=credentials.model,
+                prices=container.settings.llm_prices,
+            )
+        yield container.build_answerer(llm, credentials.provider)
+
+
+@router.post("/ask")
 async def ask(
     body: AskRequest,
-    answerer: Annotated[Answerer, Depends(get_answerer)],
+    container: ContainerDep,
+    quota: DemoQuotaDep,
+    credentials: Annotated[ByokCredentials | None, Depends(limit_ask)],
     tracer: Annotated[Tracer, Depends(get_tracer)],
 ) -> AskResponse:
+    settings = container.settings
+    if credentials is None and quota is not None:
+        await quota.consume(container.session_factory, settings.demo_daily_limit)
+    if credentials is not None:
+        body = body.model_copy(update=redact_secrets(body.model_dump()))
     with tracer.start_trace(
         "ask",
         input={"question": body.question, "fund_ids": body.fund_ids},
-        metadata={"request_id": get_request_id()},
+        metadata={
+            "request_id": get_request_id(),
+            "mode": "byok" if credentials else "demo",
+            "provider": credentials.provider if credentials else settings.llm_provider,
+            "model": credentials.model if credentials else llm_model_name(settings),
+        },
     ) as trace:
-        response = await answerer.answer(body.question, body.fund_ids)
+        try:
+            async with _request_answerer(container, credentials, tracer) as answerer:
+                response = await answerer.answer(body.question, body.fund_ids)
+        except ByokProviderError as exc:
+            raise AskError(exc.status, exc.code, str(exc), exc.retry_after) from None
         trace.update(
             output={
                 "answer": response.answer,
@@ -86,6 +155,8 @@ async def ask(
         )
         if trace.trace_id:
             response = response.model_copy(update={"trace_id": trace.trace_id})
+        if credentials:
+            response = AskResponse.model_validate(redact_secrets(response.model_dump()))
         return response
 
 
