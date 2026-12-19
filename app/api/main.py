@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.agent.prompts import NO_ADVICE_NOTICE
 from app.api.deps import Container
+from app.api.rate_limit import AskRateLimiter
 from app.api.routes import router
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine, create_session_factory
@@ -34,6 +35,7 @@ _STATUS_CODES = {
     413: "payload_too_large",
     415: "unsupported_media_type",
     422: "validation_error",
+    429: "rate_limited",
     503: "unavailable",
 }
 
@@ -123,6 +125,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     if container is not None:
         # Set eagerly: test transports may not run the lifespan.
         app.state.container = container
+    app.state.ask_rate_limiter = AskRateLimiter()
     app.middleware("http")(request_id_middleware)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _validation_error)

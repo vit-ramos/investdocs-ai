@@ -12,14 +12,9 @@ from app.agent.base import Answerer
 from app.agent.simple_rag import SimpleRAG
 from app.core.config import Settings
 from app.core.interfaces import EmbeddingClient, LLMClient
-from app.core.tracing import (
-    TracedLLMClient,
-    TracedReranker,
-    TracedRetriever,
-    Tracer,
-    build_tracer,
-)
+from app.core.tracing import TracedLLMClient, Tracer, build_tracer
 from app.retrieval.base import Retriever
+from app.retrieval.factory import build_retriever
 
 
 @dataclass
@@ -57,25 +52,12 @@ class Container:
 
     def retriever(self) -> Retriever:
         if self._retriever is None:
-            from app.retrieval.bm25 import BM25Retriever
-            from app.retrieval.hybrid import HybridRetriever
-            from app.retrieval.rerank import build_reranker
-            from app.retrieval.vector import VectorRetriever
-
-            reranker = None if self.settings.reranker == "none" else build_reranker(self.settings)
-            retrievers: list[Retriever] = [
-                VectorRetriever(self.session_factory, self.embedder()),
-                BM25Retriever(self.session_factory),
-            ]
-            traced = self.tracer().enabled
-            if traced:
-                retrievers = [
-                    TracedRetriever(r, f"retrieval.{type(r).__name__}") for r in retrievers
-                ]
-                if reranker is not None:
-                    reranker = TracedReranker(reranker)
-            hybrid: Retriever = HybridRetriever(retrievers, reranker=reranker)
-            self._retriever = TracedRetriever(hybrid, "retrieval") if traced else hybrid
+            self._retriever = build_retriever(
+                self.settings,
+                session_factory=self.session_factory,
+                embedder=self.embedder(),
+                traced=self.tracer().enabled,
+            )
         return self._retriever
 
     def answerer(self) -> Answerer:
@@ -136,5 +118,10 @@ def require_admin(
 ) -> None:
     """Reject the request unless ``X-API-Key`` equals ``ADMIN_API_KEY`` (constant-time)."""
     expected = settings.admin_api_key.get_secret_value()
-    if not x_api_key or not expected or not secrets.compare_digest(x_api_key, expected):
+    if (
+        not x_api_key
+        or not expected.strip()
+        or (settings.app_env == "production" and expected.strip() == "change-me")
+        or not secrets.compare_digest(x_api_key.encode(), expected.encode())
+    ):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid or missing X-API-Key")

@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from app.agent.simple_rag import RAGAnswer, SimpleRAG
-from app.api import routes
+from app.api import rate_limit, routes, ssrf
 from app.api.deps import Container
 from app.api.main import create_app
 from app.core.config import Settings
@@ -57,9 +57,9 @@ def fake_session_factory(fail: bool = False):
     return factory
 
 
-def make_client(llm_responses=(), chunks=None, db_fail=False) -> httpx.AsyncClient:
+def make_client(llm_responses=(), chunks=None, db_fail=False, settings=None) -> httpx.AsyncClient:
     container = Container(
-        settings=Settings(admin_api_key=ADMIN_KEY),
+        settings=settings or Settings(admin_api_key=ADMIN_KEY, _env_file=None),
         engine=None,  # type: ignore[arg-type]
         session_factory=fake_session_factory(db_fail),  # type: ignore[arg-type]
         _embedder=FakeEmbeddingClient(),
@@ -97,6 +97,42 @@ async def test_ask_refusal():
     async with make_client([], chunks=[]) as c:
         body = (await c.post("/ask", json={"question": "Qual a cotação do bitcoin?"})).json()
     assert body["refused"] is True and body["citations"] == []
+
+
+async def test_ask_rate_limit_uses_env_and_resets(monkeypatch):
+    monkeypatch.setenv("ASK_RATE_LIMIT", "1/minute")
+    monkeypatch.setattr(rate_limit, "monotonic", lambda: 30)
+    async with make_client(chunks=[], settings=Settings(_env_file=None)) as c:
+        assert (await c.post("/ask", json={"question": "q"})).status_code == 200
+        spoofed = await c.post(
+            "/ask", json={"question": "q"}, headers={"X-Forwarded-For": "8.8.8.8"}
+        )
+        assert spoofed.status_code == 429
+        assert spoofed.headers["Retry-After"] == "60"
+        assert spoofed.json()["error"] == {
+            "code": "rate_limited",
+            "message": "Limite de perguntas excedido. Tente novamente em instantes.",
+            "request_id": spoofed.headers["X-Request-ID"],
+        }
+        assert (await c.get("/health")).status_code == 200
+        monkeypatch.setattr(rate_limit, "monotonic", lambda: 90)
+        assert (await c.post("/ask", json={"question": "q"})).status_code == 200
+
+
+async def test_ask_rate_limit_uses_railway_edge_ip():
+    settings = Settings(ask_rate_limit="1/minute", trust_railway_proxy=True, _env_file=None)
+    async with make_client(chunks=[], settings=settings) as c:
+
+        async def ask_with(headers):
+            return (await c.post("/ask", json={"question": "q"}, headers=headers)).status_code
+
+        assert await ask_with({"X-Forwarded-For": "8.8.8.8"}) == 200
+        assert await ask_with({"X-Forwarded-For": "1.1.1.1", "X-Real-IP": "8.8.8.8"}) == 429
+        assert await ask_with({"X-Forwarded-For": "1.1.1.1"}) == 200
+        assert await ask_with({"X-Forwarded-For": "8.8.8.8, 1.1.1.1"}) == 200
+        assert (
+            await ask_with([("X-Forwarded-For", "9.9.9.9"), ("X-Forwarded-For", "8.8.8.8")]) == 429
+        )
 
 
 async def test_ask_validation_error_is_uniform(client):
@@ -158,6 +194,14 @@ async def test_ingest_requires_api_key(client, headers):
     assert resp.json()["error"]["code"] == "unauthorized"
 
 
+@pytest.mark.parametrize("token", ["", "change-me"])
+async def test_ingest_rejects_default_or_missing_production_token(token):
+    settings = Settings(app_env="production", admin_api_key=token, _env_file=None)
+    async with make_client(settings=settings) as c:
+        resp = await c.post("/ingest", json=INGEST_FIELDS, headers={"X-API-Key": "change-me"})
+    assert resp.status_code == 401
+
+
 @pytest.fixture
 def captured_ingest(monkeypatch):
     calls = []
@@ -200,15 +244,60 @@ async def test_ingest_upload_rejects_non_pdf(client, captured_ingest):
     assert resp.status_code == 422 and captured_ingest == []
 
 
-async def test_ingest_json_downloads_source_url(client, captured_ingest, monkeypatch):
-    async def fake_fetch(url, dest, **_):
-        dest.write_bytes(b"%PDF baixado")
-        return 12
+async def test_ingest_json_downloads_source_url(captured_ingest, monkeypatch):
+    async def fake_dns(_loop, host, _port, **_):
+        assert host == "example.com"
+        return [(0, 0, 0, "", ("8.8.8.8", 443))]
 
-    monkeypatch.setattr(routes, "fetch_pdf", fake_fetch)
-    resp = await client.post("/ingest", json=INGEST_FIELDS, headers={"X-API-Key": ADMIN_KEY})
+    async def fake_send(_transport, request):
+        assert str(request.url) == "https://8.8.8.8/l.pdf"
+        assert request.headers["Host"] == "example.com"
+        assert request.extensions["sni_hostname"] == "example.com"
+        return httpx.Response(200, content=b"%PDF baixado")
+
+    monkeypatch.setattr(ssrf.asyncio.BaseEventLoop, "getaddrinfo", fake_dns)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", fake_send)
+    settings = Settings(app_env="production", admin_api_key=ADMIN_KEY, _env_file=None)
+    async with make_client(settings=settings) as client:
+        resp = await client.post("/ingest", json=INGEST_FIELDS, headers={"X-API-Key": ADMIN_KEY})
     assert resp.status_code == 200
     assert captured_ingest[0][0] == b"%PDF baixado"
+
+
+@pytest.mark.parametrize(
+    "address", ["10.0.0.1", "127.0.0.1", "169.254.169.254", "::1", "::ffff:127.0.0.1"]
+)
+async def test_ingest_rejects_nonpublic_dns_addresses(client, monkeypatch, address):
+    async def fake_dns(_loop, _host, _port, **_):
+        return [(0, 0, 0, "", (ip, 443)) for ip in ("8.8.8.8", address)]
+
+    async def unexpected_send(*_):
+        pytest.fail("download attempted for a host with a non-public address")
+
+    monkeypatch.setattr(ssrf.asyncio.BaseEventLoop, "getaddrinfo", fake_dns)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", unexpected_send)
+    resp = await client.post("/ingest", json=INGEST_FIELDS, headers={"X-API-Key": ADMIN_KEY})
+    assert resp.status_code == 422
+    assert "rede pública" in resp.json()["error"]["message"]
+
+
+async def test_ingest_checks_every_redirect(client, monkeypatch):
+    hops = []
+
+    async def fake_dns(_loop, host, _port, **_):
+        hops.append(host)
+        ip = "8.8.8.8" if len(hops) == 1 else "127.0.0.1"
+        return [(0, 0, 0, "", (ip, 443))]
+
+    async def fake_send(_transport, request):
+        assert str(request.url) == "https://8.8.8.8/l.pdf"
+        return httpx.Response(302, headers={"Location": "/redirected.pdf"})
+
+    monkeypatch.setattr(ssrf.asyncio.BaseEventLoop, "getaddrinfo", fake_dns)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", fake_send)
+    resp = await client.post("/ingest", json=INGEST_FIELDS, headers={"X-API-Key": ADMIN_KEY})
+    assert resp.status_code == 422
+    assert hops == ["example.com", "example.com"]
 
 
 async def test_ingest_bad_metadata_and_media_type(client, captured_ingest):
