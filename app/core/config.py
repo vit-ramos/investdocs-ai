@@ -23,11 +23,20 @@ class Settings(BaseSettings):
     embedding_model: str = "text-embedding-3-small"
     embedding_dim: int = Field(default=1536, gt=0)
 
+    # Retrieval
+    retrieval_top_k: int = Field(default=8, ge=1, le=50)
+    # Refuse when the best retrieval/rerank score is below this (0 = disabled; calibrate in T17)
+    min_evidence_score: float = Field(default=0.0, ge=0.0)
+
     # Reranking
     reranker: Literal["none", "bge", "cohere"] = "none"
     reranker_model: str = "BAAI/bge-reranker-base"
     cohere_api_key: SecretStr = SecretStr("")
     cohere_rerank_model: str = "rerank-multilingual-v3.0"
+
+    # Agent
+    agent_mode: Literal["graph", "simple"] = "graph"
+    agent_max_steps: int = Field(default=5, ge=1, le=20)
 
     # Langfuse
     langfuse_enabled: bool = False

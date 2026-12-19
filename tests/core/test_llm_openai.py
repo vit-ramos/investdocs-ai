@@ -181,3 +181,12 @@ async def test_embeddings_retry(settings):
     client = OpenAIEmbeddingClient(settings, client=mock.sdk, wait_multiplier=0)
     assert await client.embed(["a"]) == [[0.0] * 4]
     assert len(mock.requests) == 2
+
+
+def test_parse_tool_arguments_tolerates_bad_json():
+    from app.core.llm_openai import _parse_arguments
+
+    assert _parse_arguments("calc", '{"a": 1}') == {"a": 1}
+    assert _parse_arguments("calc", None) == {}
+    assert _parse_arguments("calc", '{"a": ') == {}
+    assert _parse_arguments("calc", "[1, 2]") == {}

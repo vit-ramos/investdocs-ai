@@ -10,6 +10,9 @@ from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait
 
 from app.core.config import Settings
 from app.core.interfaces import LLMResult, Message, ToolCall, ToolSpec, Usage
+from app.core.logging import get_logger
+
+logger = get_logger(__name__)
 
 
 def _is_retryable(exc: BaseException) -> bool:
@@ -67,6 +70,17 @@ class OpenAIEmbeddingClient:
             data = sorted(resp.data, key=lambda d: d.index)
             out.extend(list(d.embedding) for d in data)
         return out
+
+
+def _parse_arguments(tool: str, raw: str | None) -> dict[str, Any]:
+    """Decode tool-call arguments; malformed or non-object JSON becomes ``{}`` so the tool's
+    own validation reports the problem back to the model instead of failing the request."""
+    try:
+        value = json.loads(raw or "{}")
+    except json.JSONDecodeError:
+        logger.warning("tool_arguments_invalid_json", tool=tool)
+        return {}
+    return value if isinstance(value, dict) else {}
 
 
 def _to_openai_message(msg: Message) -> dict[str, Any]:
@@ -140,7 +154,7 @@ class OpenAILLMClient:
             ToolCall(
                 id=tc.id,
                 name=tc.function.name,
-                arguments=json.loads(tc.function.arguments or "{}"),
+                arguments=_parse_arguments(tc.function.name, tc.function.arguments),
             )
             for tc in (message.tool_calls or [])
             if tc.type == "function"
