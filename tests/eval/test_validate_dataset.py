@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pymupdf
 
+from app.core.schemas import SourceRef
 from app.ingestion.manifest import load_manifest
 from eval.retrieval_eval import load_golden
 from eval.validate_dataset import validate_datasets
@@ -23,19 +24,26 @@ def test_examples_match_manifest_without_local_pdfs(tmp_path):
 def test_reports_all_invalid_lines_and_checks_physical_pages(tmp_path):
     manifest = load_manifest("data/manifest.yaml")
     item = load_golden("eval/datasets/golden.example.jsonl")[0]
+    doc = item.sources[0].doc
     with pymupdf.open() as pdf:
         pdf.new_page()
         pdf.new_page()
-        pdf.save(tmp_path / item.doc)
+        pdf.save(tmp_path / doc)
     dataset = tmp_path / "mixed.jsonl"
     dataset.write_text(
         "\n".join(
             [
                 "",
-                item.model_copy(update={"pages": [2]}).model_dump_json(),
-                item.model_copy(update={"doc": "unknown.pdf"}).model_dump_json(),
-                item.model_copy(update={"pages": [3]}).model_dump_json(),
-                item.model_copy(update={"pages": [0]}).model_dump_json(),
+                item.model_dump_json(),
+                item.model_copy(
+                    update={"sources": [*item.sources, SourceRef(doc="unknown.pdf", pages=[1])]}
+                ).model_dump_json(),
+                item.model_copy(
+                    update={"sources": [*item.sources, SourceRef(doc=doc, pages=[3])]}
+                ).model_dump_json(),
+                item.model_copy(
+                    update={"sources": [item.sources[0].model_copy(update={"pages": [0]})]}
+                ).model_dump_json(),
                 "{",
             ]
         ),
@@ -57,7 +65,7 @@ def test_corrupt_pdf_is_an_error(tmp_path):
     manifest = load_manifest("data/manifest.yaml")
     path = Path("eval/datasets/golden.example.jsonl")
     item = load_golden(path)[0]
-    (tmp_path / item.doc).write_bytes(b"invalid PDF")
+    (tmp_path / item.sources[0].doc).write_bytes(b"invalid PDF")
 
     _, errors, warnings = validate_datasets([path], manifest, tmp_path)
 

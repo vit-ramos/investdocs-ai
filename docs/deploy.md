@@ -66,14 +66,15 @@ Para habilitar tracing, configure `LANGFUSE_ENABLED=true`, `LANGFUSE_PUBLIC_KEY`
 ## 4. Execute a ingestão inicial
 
 Depois de a API passar no `/health`, rode a partir da raiz do repositório numa máquina com
-`uv`, Railway CLI e OpenSSH. Baixe os PDFs para `data/raw/` e confira o manifesto. Registre
+`uv`, Railway CLI e OpenSSH. Baixe os PDFs da release do corpus para `data/raw/`. O comando
+valida cada SHA-256 contra `data/manifest.lock.json`. Registre
 sua chave pública com `railway ssh keys add --key CAMINHO_DA_CHAVE_PUBLICA` após o login.
 O comando envia o manifesto, seu lock e os PDFs pelo SSH para um diretório temporário da API.
 A ingestão usa as credenciais e a rede privada do serviço. [SSH no Railway](https://docs.railway.com/cli/ssh)
 
 ```sh
 make install
-uv run python -m scripts.download_docs
+uv run python -m scripts.download_docs --source release --release-tag corpus-2026-12
 railway login
 
 # Use o domínio gerado para o serviço api, sem https://.

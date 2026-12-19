@@ -53,45 +53,46 @@ class ExperimentMatrix(BaseModel):
 class ExperimentResult:
     experiment: Experiment
     hit_at_5: float
+    source_recall_at_5: float
     mrr: float
     faithfulness: float | None
 
 
 @dataclass
 class _FakeRetriever:
-    chunks: dict[str, RetrievedChunk]
+    chunks: dict[str, list[RetrievedChunk]]
 
     async def search(
         self, query: str, k: int, fund_ids: list[str] | None = None
     ) -> list[RetrievedChunk]:
-        chunk = self.chunks.get(query)
-        if k < 1 or chunk is None or (fund_ids and chunk.fund_id not in fund_ids):
-            return []
-        return [chunk]
+        chunks = self.chunks.get(query, [])
+        return [chunk for chunk in chunks if not fund_ids or chunk.fund_id in fund_ids][:k]
 
 
 def _fake_pipeline(items: Sequence[GoldenItem]) -> tuple[Retriever, FakeLLMClient]:
     chunks = {
-        item.question: RetrievedChunk(
-            chunk_id=item.id,
-            doc_id=Path(item.doc).stem,
-            filename=item.doc,
-            fund_id=item.fund_id or "dry-run",
-            page_number=item.pages[0],
-            chunk_index=0,
-            text=item.expected_answer,
-            token_count=1,
-            score=1.0,
-            retriever="vector",
-        )
+        item.question: [
+            RetrievedChunk(
+                chunk_id=f"{item.id}-{index}",
+                doc_id=Path(source.doc).stem,
+                filename=source.doc,
+                fund_id=item.fund_id or "dry-run",
+                page_number=source.pages[0],
+                chunk_index=0,
+                text=item.expected_answer,
+                token_count=1,
+                score=1.0,
+                retriever="vector",
+            )
+            for index, source in enumerate(item.sources)
+        ]
         for item in items
-        if item.doc and item.pages
+        if item.sources
     }
     answers = [
-        RAGAnswer(answer=chunk.text, cited_chunk_ids=[chunk.chunk_id])
+        RAGAnswer(answer=item.expected_answer, cited_chunk_ids=[chunk.chunk_id for chunk in found])
         for item in items
-        if not is_personal_advice_request(item.question)
-        and (chunk := chunks.get(item.question)) is not None
+        if not is_personal_advice_request(item.question) and (found := chunks.get(item.question))
     ]
     return _FakeRetriever(chunks), FakeLLMClient(answers)
 
@@ -162,7 +163,13 @@ async def run_experiment(
                 pipeline="api",
             )
             score = ragas_report.metrics["faithfulness"].mean
-    return ExperimentResult(experiment, retrieval_report.hit_at[5], retrieval_report.mrr, score)
+    return ExperimentResult(
+        experiment,
+        retrieval_report.hit_at[5],
+        retrieval_report.source_recall_at[5],
+        retrieval_report.mrr,
+        score,
+    )
 
 
 def render_report(results: Sequence[ExperimentResult], dataset: Path, dry_run: bool) -> str:
@@ -171,8 +178,9 @@ def render_report(results: Sequence[ExperimentResult], dataset: Path, dry_run: b
         lines.extend(["Execução de teste com fakes. As pontuações são sintéticas.", ""])
     lines.extend(
         [
-            "| Configuração | Retrieval | Reranker | hit@5 | MRR | Faithfulness |",
-            "| --- | --- | --- | ---: | ---: | ---: |",
+            "| Configuração | Retrieval | Reranker | hit@5 | source_recall@5 "
+            "| MRR | Faithfulness |",
+            "| --- | --- | --- | ---: | ---: | ---: | ---: |",
         ]
     )
     for result in results:
@@ -180,7 +188,8 @@ def render_report(results: Sequence[ExperimentResult], dataset: Path, dry_run: b
         faithfulness = "—" if result.faithfulness is None else f"{result.faithfulness:.3f}"
         lines.append(
             f"| {exp.name} | {exp.retrieval} | {exp.reranker} | "
-            f"{result.hit_at_5:.3f} | {result.mrr:.3f} | {faithfulness} |"
+            f"{result.hit_at_5:.3f} | {result.source_recall_at_5:.3f} | "
+            f"{result.mrr:.3f} | {faithfulness} |"
         )
     baseline = next(
         r for r in results if r.experiment.retrieval == "hybrid" and r.experiment.reranker == "none"

@@ -105,6 +105,13 @@ class AskResponse(BaseModel):
     trace_id: str | None = None
 
 
+class SourceRef(BaseModel):
+    """A document and its expected physical PDF pages."""
+
+    doc: NonEmptyStr
+    pages: list[PageNumber] = Field(min_length=1)
+
+
 class GoldenItem(BaseModel):
     """One question of the evaluation golden set."""
 
@@ -114,10 +121,19 @@ class GoldenItem(BaseModel):
     fund_id: str | None = None
     doc: str | None = None
     pages: list[PageNumber] = Field(default_factory=list)
+    sources: list[SourceRef] = Field(default_factory=list)
     kind: Literal["factual", "comparison", "calc", "adversarial"]
 
     @model_validator(mode="after")
-    def _require_source_unless_adversarial(self) -> Self:
-        if self.kind != "adversarial" and (not self.doc or not self.pages):
-            raise ValueError("non-adversarial items require `doc` and at least one page")
+    def _normalize_sources(self) -> Self:
+        if self.sources and (self.doc is not None or self.pages):
+            first = self.sources[0]
+            if self.doc != first.doc or set(self.pages) != set(first.pages):
+                raise ValueError("legacy doc/pages must match the first source")
+        elif self.doc and self.pages:
+            if "sources" in self.model_fields_set:
+                raise ValueError("legacy doc/pages require a matching first source")
+            self.sources.append(SourceRef(doc=self.doc, pages=self.pages))
+        if self.kind != "adversarial" and not self.sources:
+            raise ValueError("non-adversarial items require at least one source with pages")
         return self

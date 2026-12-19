@@ -6,7 +6,7 @@ import { CitationList } from "../CitationList";
 describe("CitationList", () => {
   const citations = [
     {
-      doc: "trend-di_lamina_2026-10.pdf",
+      doc: "trend-di_lamina_2026-11.pdf",
       page: 1,
       snippet: "Taxa de Administração: 0,20% ao ano sobre o patrimônio líquido.",
     },
@@ -22,14 +22,14 @@ describe("CitationList", () => {
     render(<CitationList citations={citations} />);
 
     expect(screen.getByText("Fontes citadas (2)")).toBeInTheDocument();
-    expect(screen.getByText("trend-di_lamina_2026-10.pdf")).toBeInTheDocument();
+    expect(screen.getByText("trend-di_lamina_2026-11.pdf")).toBeInTheDocument();
     expect(screen.getByText("Página 1")).toBeInTheDocument();
     expect(
       screen.queryByText(/Taxa de Administração: 0,20%/),
     ).not.toBeInTheDocument();
 
     const firstTrigger = screen.getByRole("button", {
-      name: /trend-di_lamina_2026-10\.pdf/i,
+      name: /trend-di_lamina_2026-11\.pdf/i,
     });
     expect(firstTrigger).toHaveAttribute("aria-expanded", "false");
 

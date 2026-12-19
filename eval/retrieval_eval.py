@@ -1,4 +1,4 @@
-"""Retrieval evaluation runner: runs a Retriever over the golden set and reports hit@k and MRR.
+"""Run a Retriever over the golden set and report hit@k, source recall and MRR.
 
 Adversarial items are skipped: they have no expected source, so they measure refusals, not
 retrieval. Use `app/core/schemas.py::GoldenItem` as the item format.
@@ -29,6 +29,7 @@ class KindSummary(BaseModel):
 
     n_items: int
     hit_at: dict[int, float]
+    source_recall_at: dict[int, float]
     mrr: float
 
 
@@ -40,6 +41,7 @@ class RetrievalReport(BaseModel):
     ks: list[int]
     n_items: int
     hit_at: dict[int, float]
+    source_recall_at: dict[int, float]
     mrr: float
     by_kind: dict[str, KindSummary]
     items: list[ItemResult]
@@ -47,11 +49,12 @@ class RetrievalReport(BaseModel):
 
 def _summarize(rows: Sequence[dict[str, float]], ks: Sequence[int]) -> KindSummary:
     """Average the per-item metric rows into a KindSummary."""
-    keys = [f"hit@{k}" for k in ks] + ["mrr"]
+    keys = [f"{metric}@{k}" for metric in ("hit", "source_recall") for k in ks] + ["mrr"]
     averaged = aggregate(rows, keys)
     return KindSummary(
         n_items=len(rows),
         hit_at={k: averaged[f"hit@{k}"] for k in ks},
+        source_recall_at={k: averaged[f"source_recall@{k}"] for k in ks},
         mrr=averaged["mrr"],
     )
 
@@ -63,10 +66,10 @@ async def run_retrieval_eval(
     use_fund_filter: bool = False,
     config: str = "retrieval",
 ) -> RetrievalReport:
-    """Run `retriever` over the non-adversarial `items` and compute hit@k, MRR and breakdowns.
+    """Run retrieval for non-adversarial items and summarize the retrieval metrics.
 
-    The retriever is asked for `max(ks)` chunks. With `use_fund_filter=True` each search is
-    restricted to the item's `fund_id` (no filter if the item has no fund).
+    The retriever is asked for `max(ks)` chunks. With `use_fund_filter=True` searches
+    for single-source items with a fund ID are restricted to that fund.
     """
     if not ks or min(ks) < 1:
         raise ValueError("ks must be a non-empty sequence of positive integers")
@@ -77,7 +80,9 @@ async def run_retrieval_eval(
     rows_by_kind: dict[str, list[dict[str, float]]] = {}
     all_rows: list[dict[str, float]] = []
     for item in evaluated:
-        fund_ids = [item.fund_id] if use_fund_filter and item.fund_id else None
+        fund_ids = (
+            [item.fund_id] if use_fund_filter and item.fund_id and len(item.sources) == 1 else None
+        )
         retrieved = await retriever.search(item.question, k_max, fund_ids=fund_ids)
         metrics = item_metrics(retrieved, item, ks)
         all_rows.append(metrics)
@@ -97,6 +102,7 @@ async def run_retrieval_eval(
         ks=list(ks),
         n_items=overall.n_items,
         hit_at=overall.hit_at,
+        source_recall_at=overall.source_recall_at,
         mrr=overall.mrr,
         by_kind={kind: _summarize(rows, ks) for kind, rows in sorted(rows_by_kind.items())},
         items=results,
@@ -122,15 +128,22 @@ def load_golden(path: str | Path) -> list[GoldenItem]:
 
 def render_markdown(report: RetrievalReport) -> str:
     """Render a report as markdown: an overall table and a per-kind table."""
-    header = ["Grupo", "Itens", *[f"hit@{k}" for k in report.ks], "MRR"]
+    metrics = [f"{metric}@{k}" for metric in ("hit", "source_recall") for k in report.ks]
+    header = ["Grupo", "Itens", *metrics, "MRR"]
     separator = ["---"] * len(header)
 
     def row(label: str, summary: KindSummary) -> str:
         values = [f"{summary.hit_at[k]:.3f}" for k in report.ks]
+        values.extend(f"{summary.source_recall_at[k]:.3f}" for k in report.ks)
         values.append(f"{summary.mrr:.3f}")
         return "| " + " | ".join([label, str(summary.n_items), *values]) + " |"
 
-    overall = KindSummary(n_items=report.n_items, hit_at=report.hit_at, mrr=report.mrr)
+    overall = KindSummary(
+        n_items=report.n_items,
+        hit_at=report.hit_at,
+        source_recall_at=report.source_recall_at,
+        mrr=report.mrr,
+    )
     lines = [
         f"# Avaliação de retrieval: {report.config}",
         "",

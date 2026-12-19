@@ -29,14 +29,14 @@ PDF_BYTES = b"%PDF-1.7\n" + b"x" * 200
 
 def make_entry(**overrides) -> dict:
     data = {
-        "doc_id": "trend-di_lamina_2026-10",
+        "doc_id": "trend-di_lamina_2026-11",
         "fund_id": "trend-di",
         "fund_name": "Trend DI",
         "cnpj": "45.278.833/0001-57",
         "manager": "XP",
         "doc_type": "lamina",
         "source_url": "https://example.com/a.pdf",
-        "reference_date": "2026-10-31",
+        "reference_date": "2026-11-30",
     }
     data.update(overrides)
     return data
@@ -84,11 +84,11 @@ def test_invalid_fields_fail(bad):
 def test_to_document_meta():
     entry = ManifestEntry(**make_entry())
     meta = entry.to_document_meta("a" * 64)
-    assert meta.doc_id == "trend-di_lamina_2026-10"
+    assert meta.doc_id == "trend-di_lamina_2026-11"
     assert meta.fund_id == "trend-di"
     assert meta.doc_type is DocType.lamina
-    assert meta.filename == "trend-di_lamina_2026-10.pdf"
-    assert meta.reference_date == date(2026, 10, 31)
+    assert meta.filename == "trend-di_lamina_2026-11.pdf"
+    assert meta.reference_date == date(2026, 11, 30)
     assert meta.sha256 == "a" * 64
     with pytest.raises(ValidationError):
         entry.to_document_meta("not-a-hash")
@@ -122,7 +122,7 @@ def setup(tmp_path: Path, count: int = 1):
 def test_download_success_writes_file_and_lock(tmp_path):
     manifest, out = setup(tmp_path)
     client = make_client(lambda req: httpx.Response(200, content=PDF_BYTES))
-    code = download_docs.run(manifest, out, client=client)
+    code = download_docs.run(manifest, out, source="origin", update_lock=True, client=client)
     assert code == 0
     dest = out / "fund_lamina_0.pdf"
     assert dest.read_bytes() == PDF_BYTES
@@ -135,7 +135,7 @@ def test_download_success_writes_file_and_lock(tmp_path):
 def test_non_pdf_is_rejected_and_not_written(tmp_path, capsys):
     manifest, out = setup(tmp_path)
     client = make_client(lambda req: httpx.Response(200, content=b"<html>login</html>"))
-    code = download_docs.run(manifest, out, client=client)
+    code = download_docs.run(manifest, out, source="origin", update_lock=True, client=client)
     assert code == 1
     assert not (out / "fund_lamina_0.pdf").exists()
     assert list(out.glob("*")) == []
@@ -146,14 +146,14 @@ def test_non_pdf_is_rejected_and_not_written(tmp_path, capsys):
 def test_http_error_is_reported(tmp_path):
     manifest, out = setup(tmp_path)
     client = make_client(lambda req: httpx.Response(404))
-    assert download_docs.run(manifest, out, client=client) == 1
+    assert download_docs.run(manifest, out, source="origin", update_lock=True, client=client) == 1
 
 
 def test_oversize_is_rejected(tmp_path, monkeypatch):
     monkeypatch.setattr(download_docs, "MAX_BYTES", 100)
     manifest, out = setup(tmp_path)
     client = make_client(lambda req: httpx.Response(200, content=PDF_BYTES))
-    assert download_docs.run(manifest, out, client=client) == 1
+    assert download_docs.run(manifest, out, source="origin", update_lock=True, client=client) == 1
     assert list(out.glob("*")) == []
 
 
@@ -165,7 +165,12 @@ def test_idempotent_via_lock(tmp_path):
         calls.append(str(req.url))
         return httpx.Response(200, content=PDF_BYTES)
 
-    assert download_docs.run(manifest, out, client=make_client(handler)) == 0
+    assert (
+        download_docs.run(
+            manifest, out, source="origin", update_lock=True, client=make_client(handler)
+        )
+        == 0
+    )
     assert len(calls) == 2
     assert download_docs.run(manifest, out, client=make_client(handler)) == 0
     assert len(calls) == 2  # nothing fetched the second time
@@ -181,7 +186,12 @@ def test_idempotent_via_lock(tmp_path):
 def test_only_filters_one_document(tmp_path):
     manifest, out = setup(tmp_path, count=2)
     client = make_client(lambda req: httpx.Response(200, content=PDF_BYTES))
-    assert download_docs.run(manifest, out, only="fund_lamina_1", client=client) == 0
+    assert (
+        download_docs.run(
+            manifest, out, only="fund_lamina_1", source="origin", update_lock=True, client=client
+        )
+        == 0
+    )
     assert [p.name for p in out.glob("*.pdf")] == ["fund_lamina_1.pdf"]
     assert download_docs.run(manifest, out, only="nope", client=client) == 2
 
@@ -212,3 +222,86 @@ def test_main_cli_dry_run(tmp_path, monkeypatch, capsys):
     )
     assert code == 0
     assert "size unknown" in capsys.readouterr().out
+
+
+def test_default_release_verifies_pin_without_changing_lock(tmp_path):
+    manifest, out = setup(tmp_path)
+    lock_path = tmp_path / "manifest.lock.json"
+    save_lock(
+        lock_path,
+        {
+            "fund_lamina_0": LockEntry(
+                sha256=hashlib.sha256(PDF_BYTES).hexdigest(),
+                bytes=len(PDF_BYTES),
+                downloaded_at=utc_now(),
+            )
+        },
+    )
+    previous_lock = lock_path.read_bytes()
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.host == "github.com":
+            assert str(req.url) == (
+                "https://github.com/vit-ramos/investdocs-ai/releases/download/"
+                "corpus-2026-12/fund_lamina_0.pdf"
+            )
+            return httpx.Response(302, headers={"Location": "https://example.com/asset"})
+        assert str(req.url) == "https://example.com/asset"
+        return httpx.Response(200, content=PDF_BYTES)
+
+    assert download_docs.run(manifest, out, client=make_client(handler)) == 0
+    assert (out / "fund_lamina_0.pdf").read_bytes() == PDF_BYTES
+    assert lock_path.read_bytes() == previous_lock
+
+
+@pytest.mark.parametrize("source", ["origin", "release"])
+def test_drift_keeps_existing_pdf_and_lock(tmp_path, capsys, source):
+    manifest, out = setup(tmp_path)
+    original = make_client(lambda req: httpx.Response(200, content=PDF_BYTES))
+    assert download_docs.run(manifest, out, source="origin", update_lock=True, client=original) == 0
+    old_lock = (tmp_path / "manifest.lock.json").read_bytes()
+    changed_pdf = PDF_BYTES + b" changed"
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if source == "release":
+            assert req.url.path.endswith("/snapshot-2/fund_lamina_0.pdf")
+        else:
+            assert str(req.url) == "https://example.com/0.pdf"
+        return httpx.Response(200, content=changed_pdf)
+
+    client = make_client(handler)
+    assert (
+        download_docs.run(
+            manifest, out, source=source, release_tag="snapshot-2", force=True, client=client
+        )
+        == 1
+    )
+    assert "SHA-256 mismatch (document drift)" in capsys.readouterr().err
+    assert (out / "fund_lamina_0.pdf").read_bytes() == PDF_BYTES
+    assert (tmp_path / "manifest.lock.json").read_bytes() == old_lock
+    assert list(out.glob("*.part")) == []
+
+    if source == "origin":
+        assert (
+            download_docs.run(
+                manifest, out, source=source, update_lock=True, force=True, client=client
+            )
+            == 0
+        )
+        assert (out / "fund_lamina_0.pdf").read_bytes() == changed_pdf
+        assert load_lock(tmp_path / "manifest.lock.json")["fund_lamina_0"].sha256 == (
+            hashlib.sha256(changed_pdf).hexdigest()
+        )
+
+
+def test_release_requires_lock_and_disallows_repinning(tmp_path, capsys):
+    manifest, out = setup(tmp_path)
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        pytest.fail(f"Unexpected request for {req.url}")
+
+    client = make_client(handler)
+    assert download_docs.run(manifest, out, client=client) == 1
+    assert "missing lock entry" in capsys.readouterr().err
+    assert download_docs.run(manifest, out, update_lock=True, client=client) == 2
+    assert not out.exists()

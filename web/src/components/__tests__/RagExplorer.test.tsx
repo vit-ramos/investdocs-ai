@@ -31,7 +31,7 @@ describe("RagExplorer", () => {
               answer: "A taxa de administração é 0,20% a.a.",
               citations: [
                 {
-                  doc: "trend-di_lamina_2026-10.pdf",
+                  doc: "trend-di_lamina_2026-11.pdf",
                   page: 1,
                   snippet: "Taxa de Administração: 0,20% ao ano.",
                 },

@@ -19,6 +19,7 @@ def test_dry_run_writes_comparative_report_offline(tmp_path, monkeypatch, with_f
     (path,) = tmp_path.glob("*_dry-run_experiments.md")
     report = path.read_text(encoding="utf-8")
     assert "As pontuações são sintéticas." in report
+    assert "source_recall@5" in report
     score = "1.000" if with_faithfulness else "—"
     for name, retrieval, reranker in (
         ("vector", "vector", "none"),
@@ -26,7 +27,7 @@ def test_dry_run_writes_comparative_report_offline(tmp_path, monkeypatch, with_f
         ("hybrid", "hybrid", "none"),
         ("hybrid+rerank", "hybrid", "bge"),
     ):
-        assert f"| {name} | {retrieval} | {reranker} | 1.000 | 1.000 | {score} |" in report
+        assert f"| {name} | {retrieval} | {reranker} | 1.000 | 1.000 | 1.000 | {score} |" in report
     assert "hit@5 de 1.000 para 1.000 (`hybrid` → `hybrid+rerank`)" in report
 
 

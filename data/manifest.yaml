@@ -7,13 +7,15 @@
 #   - fnet.bmfbovespa.com.br      B3 Fundos.NET, FII documents (direct download by document id)
 #   - dynamo.com.br               Dynamo (manager)
 #   - verdeasset.com.br           Verde Asset (manager)
-#   - xpasset-files.s3.amazonaws.com  XP Asset (manager of Trend DI), static lamina file
+#   - xpasset-files.s3.amazonaws.com  XP Asset (manager of Trend DI)
 #   - itau-fn8-fundosdocumentos.cloud.itau.com.br  Itaú (administrator/manager) fund documents
+#   - capitaniainvestimentos.com.br  Capitânia (manager)
 #   - data-api.prd.anbima.com.br  ANBIMA data portal (regulation as filed by the administrator)
 #
 # Notes:
 #   - "Rolling" URLs (marked in notes) always serve the latest monthly lamina, so the file
-#     content changes over time; data/manifest.lock.json pins the hash of what was downloaded.
+#     content changes over time. The corpus-2026-12 release provides the editions pinned by
+#     data/manifest.lock.json.
 #   - Fund identities were cross-checked against the CVM open data registry
 #     (dados.cvm.gov.br/dados/FI/CAD/DADOS/registro_fundo_classe.zip).
 #   - FII "informe mensal" documents exist only as structured XML on Fundos.NET (not PDF), so
@@ -23,14 +25,14 @@ documents:
   # ---------------------------------------------------------------------------------------
   # 1. Trend DI FIC FI RF Simples (XP) - renda fixa DI
   # ---------------------------------------------------------------------------------------
-  - doc_id: trend-di_lamina_2026-10
+  - doc_id: trend-di_lamina_2026-11
     fund_id: trend-di
     fund_name: Trend DI Fundo de Investimento em Cotas Renda Fixa Simples Responsabilidade Limitada
     cnpj: 45.278.833/0001-57
     manager: XP Vista Asset Management Ltda.
     doc_type: lamina
     source_url: https://xpasset-files.s3.amazonaws.com/TRENDDIFICFIRF45278833000157.pdf
-    reference_date: 2026-10-31
+    reference_date: 2026-11-30
     notes: Rolling URL, one-page monthly lamina (about 170 KB) published by XP Asset.
 
   - doc_id: trend-di_regulamento_cvm555
@@ -49,14 +51,14 @@ documents:
   # ---------------------------------------------------------------------------------------
   # 2. Itaú Privilège RF Referenciado DI (Itau) - renda fixa DI
   # ---------------------------------------------------------------------------------------
-  - doc_id: itau-privilege-di_lamina_2026-10
+  - doc_id: itau-privilege-di_lamina_2026-11
     fund_id: itau-privilege-di
     fund_name: Itaú Privilège Renda Fixa Referenciado DI Fundo de Investimento Financeiro da Classe de Investimento em Cotas Responsabilidade Limitada
     cnpj: 26.199.519/0001-34
     manager: Itaú Unibanco Asset Management Ltda.
     doc_type: lamina
     source_url: https://itau-fn8-fundosdocumentos.cloud.itau.com.br/51679_COMUN.pdf
-    reference_date: 2026-10-31
+    reference_date: 2026-11-30
     notes: Rolling URL, 2-page monthly lamina (about 122 KB).
 
   - doc_id: itau-privilege-di_regulamento
@@ -72,14 +74,14 @@ documents:
   # ---------------------------------------------------------------------------------------
   # 3. Capitania Premium 45 FIC (Capitania) - credito privado (replaces Sparta Top)
   # ---------------------------------------------------------------------------------------
-  - doc_id: capitania-premium-45_lamina_2026-10
+  - doc_id: capitania-premium-45_lamina_2026-11
     fund_id: capitania-premium-45
     fund_name: Capitânia Premium 45 Fundo de Investimento em Cotas de Fundos de Investimento Financeiro Renda Fixa Crédito Privado Longo Prazo - Responsabilidade Limitada
     cnpj: 20.146.294/0001-71
     manager: Capitânia Capital S.A.
     doc_type: lamina
     source_url: https://capitaniainvestimentos.com.br/wp-content/uploads/divulgacao/material-divulgacao-capitania-premium-45.pdf
-    reference_date: 2026-10-31
+    reference_date: 2026-11-30
     notes: >-
       Rolling URL, about 260 KB, 1 page. Capitania publishes a monthly "Material de Divulgacao"
       (factsheet) instead of a formal lamina; used as the lamina.

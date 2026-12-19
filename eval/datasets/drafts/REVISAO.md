@@ -18,25 +18,23 @@ arquivo. Nele, cada item golden traz:
 - `onde`: em que quadro, tabela ou artigo da página o fato está;
 - `trechos`: texto extraído pelo parser da página indicada, com quebras de linha viradas em espaço. Cada
   trecho foi conferido por script contra o texto da página, então é literal;
-- `fontes_extras`: segunda fonte das comparações entre fundos (mesmo formato de `trechos`);
+- `sources`: em itens com várias fontes, reúne `doc`, `pages`, `onde` e `trechos` de cada PDF;
 - `conta`: a aritmética dos itens `calc`;
 - `duvida`: presente só nos itens listados em [Itens com dúvida](#itens-com-dúvida).
 
-Os 17 PDFs baixaram sem falha em 2026-12-19 (`uv run python scripts/download_docs.py`: `downloaded=17`).
+Os 17 PDFs baixados em 19/12/2026 foram fixados na [release corpus-2026-12](https://github.com/vit-ramos/investdocs-ai/releases/tag/corpus-2026-12).
+Para obter os mesmos bytes, rode `uv run python -m scripts.download_docs --source release`.
 
 ## Avisos antes de começar
 
-1. **Três lâminas agora são de novembro de 2026.** As URLs "rolling" do Trend DI, do Itaú Privilège DI e do
-   Capitânia Premium 45 passaram a servir a edição de novembro, mas os arquivos ainda se chamam
-   `*_lamina_2026-10.pdf`. As perguntas desses fundos dizem "novembro de 2026", que é o mês impresso no PDF.
-   Por isso o download também reescreveu `data/manifest.lock.json` (hash novos); o arquivo foi restaurado
-   e não está neste commit.
+1. **Três lâminas são de novembro de 2026.** A competência está impressa na página 1 das lâminas do
+   Trend DI e do Capitânia Premium 45 e nas páginas 1 e 2 da lâmina do Itaú Privilège DI. Os arquivos
+   `*_lamina_2026-11.pdf` e os hashes no lock correspondem a essa edição.
 2. **Não existe `informe_mensal` no manifesto.** O papel de informe é feito pelos Relatórios Gerenciais
    (HGLG11 e KNCR11), pela Demonstração de Desempenho (Dynamo Cougar) e pelas Demonstrações Financeiras,
    todos com `doc_type: outro`. Nas tabelas abaixo eles aparecem como "relatório/demonstração".
-3. **O formato admite um documento por item.** Em comparações entre fundos, `doc` e `pages` apontam para
-   uma das fontes e a outra fica em `fontes_extras`. Duas consequências: o hit@k do eval de retrieval só
-   conta o documento principal, e o `/ask` precisa recuperar os dois documentos sem filtro de fundo.
+3. **Itens com vários PDFs registram todas as referências em `sources`.** O hit@k aceita acerto em
+   qualquer fonte e o source_recall@k mede quantas das fontes necessárias foram recuperadas.
 4. **Algumas tabelas saem embaralhadas do parser.** Nos itens afetados eu conferi a leitura na imagem da
    página renderizada, mas o chunk ingerido pode confundir o modelo. Ver grupo B em
    [Itens com dúvida](#itens-com-dúvida).
@@ -47,12 +45,12 @@ Os 17 PDFs baixaram sem falha em 2026-12-19 (`uv run python scripts/download_doc
 
 ### Golden, item a item
 
-1. Abra `data/raw/<doc>` na página indicada em `pages`. É a página física do arquivo, a partir de 1, igual
-   ao contador do leitor de PDF.
+1. Para cada fonte em `sources` ou no par legado `doc` e `pages`, abra `data/raw/<doc>` nas
+   páginas indicadas. São as páginas físicas do arquivo, a partir de 1.
 2. Localize o trecho usando `onde` e confira se o `trecho` aparece na página.
 3. Confira se o trecho sustenta a `expected_answer` inteira: valor, unidade, período e sinal.
 4. Em `calc`, refaça a conta de `conta` e confira o arredondamento. A premissa tem de estar na pergunta.
-5. Em `comparison`, confira as duas pontas. Se houver `fontes_extras`, abra também o segundo documento.
+5. Em `comparison`, confira os dois lados da comparação com os trechos das fontes.
 6. Ajuste a redação. A pergunta deve soar como um investidor leigo e nomear o fundo; a resposta deve ser
    curta e objetiva.
 7. Apague a linha se a resposta não estiver literalmente na página indicada, se a pergunta for ambígua, se
@@ -108,15 +106,16 @@ Cada célula traz `factual / comparison / calc`.
 
 ### Documento × tipo de pergunta
 
-A última coluna diz em quantos itens o documento aparece só como `fontes_extras`.
+As contagens por tipo usam a primeira fonte. A última coluna conta os itens em que o PDF
+aparece como fonte adicional em `sources`.
 
 | Documento | factual | comparison | calc | Total | Fonte extra em |
 |---|---:|---:|---:|---:|---:|
-| `trend-di_lamina_2026-10.pdf` | 3 | 1 | 1 | 5 | 3 |
+| `trend-di_lamina_2026-11.pdf` | 3 | 1 | 1 | 5 | 3 |
 | `trend-di_regulamento_cvm555.pdf` | 3 | 1 | 1 | 5 | 1 |
-| `itau-privilege-di_lamina_2026-10.pdf` | 5 | 3 | 1 | 9 | 0 |
+| `itau-privilege-di_lamina_2026-11.pdf` | 5 | 3 | 1 | 9 | 0 |
 | `itau-privilege-di_regulamento.pdf` | 1 | 0 | 1 | 2 | 1 |
-| `capitania-premium-45_lamina_2026-10.pdf` | 3 | 2 | 2 | 7 | 0 |
+| `capitania-premium-45_lamina_2026-11.pdf` | 3 | 2 | 2 | 7 | 0 |
 | `capitania-premium-45_regulamento_2025-05.pdf` | 1 | 0 | 0 | 1 | 0 |
 | `capitania-premium-45_regulamento_2025-12.pdf` | 2 | 0 | 1 | 3 | 0 |
 | `verde-fic-fim_lamina_2024-10.pdf` | 5 | 2 | 1 | 8 | 1 |
@@ -147,10 +146,10 @@ dois documentos do mesmo fundo (`trend-cmp-02` e `verde-cmp-02`) e 7 comparam fu
 
 ## Itens com dúvida
 
-São 16 itens com `duvida` em `evidencias.jsonl`, em três grupos. Os do grupo A merecem atenção primeiro:
-neles a própria resposta pode ser contestada.
+São 10 itens com `duvida` em `evidencias.jsonl`, em dois grupos. Os do grupo A merecem
+atenção primeiro porque a resposta pode ser contestada.
 
-### Grupo A: a resposta pode ser contestada (5 itens)
+### Grupo A: a resposta pode ser contestada (6 itens)
 
 | Item | Dúvida |
 |---|---|
@@ -159,6 +158,7 @@ neles a própria resposta pode ser contestada.
 | `verde-cmp-02` | Compara taxa de administração (lâmina de out/2024) com taxa global (regulamento de jun/2025). São conceitos e datas diferentes. |
 | `itau-cal-01` | A conta subtrai a taxa direto do CDI, o que é simplificação. A resposta precisa aceitar "cerca de 14,11%". |
 | `cap-fac-03` | O PDF imprime a aplicação inicial como "R$ 1.000.00", com ponto. Assumi R$ 1.000,00. |
+| `hglg-cmp-03` | A pergunta menciona administração, mas a resposta compara a soma de administração e gestão. O HGLG11 divulga a taxa conjunta e o KNCR11 discrimina as duas taxas. |
 
 ### Grupo B: a tabela sai embaralhada na extração (4 itens)
 
@@ -171,12 +171,6 @@ sistema pode errar por causa do parse e não por falta de informação.
 | `cap-cmp-01` | A tabela Rentabilidade do Capitânia perde os rótulos das colunas. |
 | `dyn-fac-03` | No quadro de despesas os valores vêm antes dos rótulos, e a soma das parcelas dá 2,40% contra o total de 2,39% informado. |
 | `kncr-fac-04` | No gráfico de alocação por setor os percentuais aparecem em ordem inversa aos rótulos. |
-
-### Grupo C: comparação entre fundos (7 itens)
-
-A segunda fonte está fora de `doc` e `pages`. O eval de retrieval conta como acerto só a fonte principal.
-
-`itau-cmp-02`, `itau-cmp-03`, `cap-cmp-02`, `verde-cmp-03`, `dyn-cmp-02`, `hglg-cmp-02`, `hglg-cmp-03`.
 
 ## Como promover os rascunhos aprovados
 

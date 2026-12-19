@@ -1,8 +1,8 @@
 {
-  "capitania-premium-45_lamina_2026-10": {
-    "sha256": "c1b5130310c2709d630a50a93b030acbe7c94e1e883d5a4084fa4424c712b801",
-    "bytes": 259936,
-    "downloaded_at": "2026-11-30T01:45:46Z"
+  "capitania-premium-45_lamina_2026-11": {
+    "sha256": "1a2d672ae39966c8a3122b20a4622fc876917f2b4d7482d74bdbf87196ccf0bd",
+    "bytes": 262906,
+    "downloaded_at": "2026-12-19T22:18:51Z"
   },
   "capitania-premium-45_regulamento_2025-05": {
     "sha256": "f101f09230b400aa8f09188990d9d8c6800e3ccc7376253697738075c9b4a496",
@@ -39,10 +39,10 @@
     "bytes": 222175,
     "downloaded_at": "2026-11-30T01:44:33Z"
   },
-  "itau-privilege-di_lamina_2026-10": {
-    "sha256": "15303b88e9e3b1ba2445d70c8d63ccf88a9098d931cb59b613a0f3407e073702",
-    "bytes": 121525,
-    "downloaded_at": "2026-11-30T01:44:30Z"
+  "itau-privilege-di_lamina_2026-11": {
+    "sha256": "dcae3e7252f4ff8bae94d69c467f13c64049f48cfbf386faf5fb706d33a198f9",
+    "bytes": 121657,
+    "downloaded_at": "2026-12-19T22:18:44Z"
   },
   "itau-privilege-di_regulamento": {
     "sha256": "15ebe926c94c372dfd235c98a903d9c089e6939907e572bf2dddf058cae25737",
@@ -64,10 +64,10 @@
     "bytes": 373968,
     "downloaded_at": "2026-11-30T01:44:34Z"
   },
-  "trend-di_lamina_2026-10": {
-    "sha256": "cfaa2acef0d027287ed62ae443ea6f5db9cb71cad5471d49ed9d0485abd63a82",
-    "bytes": 170753,
-    "downloaded_at": "2026-11-30T01:44:28Z"
+  "trend-di_lamina_2026-11": {
+    "sha256": "99e063093223ce37fc44d3ed2cf3b931ab8e63482687f1aeb17af5ff2af2eb81",
+    "bytes": 186887,
+    "downloaded_at": "2026-12-19T22:18:43Z"
   },
   "trend-di_regulamento_cvm555": {
     "sha256": "9e5f5247ad187be5609adaffc619c376095b2e9ced992727e1954a09a4b32f8f",
