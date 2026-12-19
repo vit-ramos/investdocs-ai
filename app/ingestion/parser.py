@@ -77,26 +77,33 @@ def remove_repeated_headers_footers(texts: list[str]) -> list[str]:
     """Drop lines repeated near the top/bottom (see ``_edge_indices``) of over 50% of pages.
 
     Digits are normalized so "Página 3 de 10" matches "Página 4 de 10". Does nothing for
-    documents with fewer than 3 pages.
+    documents with fewer than 3 pages. Blank lines are kept, so paragraph breaks survive for
+    the chunker; the edge window is still counted in non-empty lines.
     """
     if len(texts) < MIN_PAGES_FOR_HEADER_REMOVAL:
         return list(texts)
 
-    all_lines = [_non_empty_lines(t) for t in texts]
-    counts: Counter[str] = Counter()
+    all_lines = [t.split("\n") for t in texts]
+    # For each page, the indices (into all its lines) of the header/footer candidates.
+    all_edges: list[set[int]] = []
     for lines in all_lines:
-        counts.update({_line_key(lines[i]) for i in _edge_indices(lines)})
+        content = [i for i, line in enumerate(lines) if line.strip()]
+        edges = _edge_indices([lines[i] for i in content])
+        all_edges.append({content[j] for j in edges})
+
+    counts: Counter[str] = Counter()
+    for lines, edges in zip(all_lines, all_edges, strict=True):
+        counts.update({_line_key(lines[i]) for i in edges})
     repeated = {k for k, n in counts.items() if n / len(texts) > HEADER_FOOTER_THRESHOLD}
     if not repeated:
         return list(texts)
 
     cleaned: list[str] = []
-    for lines in all_lines:
-        edges = _edge_indices(lines)
+    for lines, edges in zip(all_lines, all_edges, strict=True):
         kept = [
             line for i, line in enumerate(lines) if not (i in edges and _line_key(line) in repeated)
         ]
-        cleaned.append("\n".join(kept))
+        cleaned.append("\n".join(kept).strip("\n"))
     return cleaned
 
 
