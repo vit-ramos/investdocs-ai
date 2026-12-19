@@ -59,12 +59,12 @@ Configure a chave de chat do provedor escolhido por `LLM_PROVIDER` no serviço d
 `DEMO_DAILY_LIMIT=200` limita o total de perguntas do demo até a próxima meia-noite UTC.
 `DEMO_DAILY_LIMIT=0` ou a ausência da chave de chat desativa o demo. O provedor de
 embeddings do corpus continua configurado no servidor, inclusive em instalações que usam só BYOK.
-Para chat Gemini em projetos novos, consulte os modelos atuais antes de definir `GEMINI_MODEL`.
-[Catálogo Gemini](https://aistudio.google.com/docs/models)
+O modelo Gemini padrão para chat é `gemini-3.5-flash-lite`, disponível no nível gratuito
+conforme as cotas do projeto. [Preços e free tier do Gemini](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
 
-A API cria a tabela `investdocs_demo_usage` na primeira consulta à cota. Ela contém somente
-o dia UTC e o número de perguntas admitidas. A role do PostgreSQL usada pela API deve poder
-criar essa tabela no schema ativo ou tê-la provisionada com permissão de leitura e escrita.
+A migração Alembic `0002` cria `investdocs_demo_usage`, que guarda o dia UTC e o número de
+perguntas admitidas. Aplique `alembic upgrade head` antes de servir o demo. Se a API usar
+uma role separada da role de migração, conceda a ela `SELECT`, `INSERT` e `UPDATE` na tabela.
 O contador é compartilhado entre réplicas e permanece após reinício. Os limites por IP
 (`ASK_RATE_LIMIT=10/minute` e `BYOK_RATE_LIMIT=30/minute`) continuam na memória de cada processo.
 No modo proxy, a API aplica esses limites ao IP que a borda vê na chamada do proxy. No modo

@@ -1,6 +1,5 @@
 """Per-IP rate limits and shared daily demo quota for the public question endpoint."""
 
-from asyncio import Lock
 from ipaddress import IPv6Address, ip_address
 from math import ceil
 from time import monotonic
@@ -80,35 +79,8 @@ class AskRateLimiter:
 class DemoDailyQuota:
     """Reserve a question atomically across API workers sharing PostgreSQL."""
 
-    def __init__(self) -> None:
-        self._initialized = False
-        self._lock = Lock()
-
-    async def _ensure_table(self, factory: async_sessionmaker[AsyncSession]) -> None:
-        if self._initialized:
-            return
-        async with self._lock:
-            if self._initialized:
-                return
-            async with factory.begin() as session:
-                # Serialize initial provisioning across replicas, including on an empty database.
-                await session.execute(text("SELECT pg_advisory_xact_lock(420751804)"))
-                exists = await session.scalar(
-                    text("SELECT to_regclass('investdocs_demo_usage') IS NOT NULL")
-                )
-                if not exists:
-                    await session.execute(
-                        text("""
-                        CREATE TABLE IF NOT EXISTS investdocs_demo_usage (
-                            day date PRIMARY KEY, used integer NOT NULL
-                        )
-                    """)
-                    )
-            self._initialized = True
-
     async def consume(self, factory: async_sessionmaker[AsyncSession], limit: int) -> None:
         try:
-            await self._ensure_table(factory)
             async with factory.begin() as session:
                 used = await session.scalar(_RESERVE_DEMO, {"limit": limit})
         except (SQLAlchemyError, OSError):
@@ -124,7 +96,6 @@ class DemoDailyQuota:
             )
 
     async def remaining(self, factory: async_sessionmaker[AsyncSession], limit: int) -> int:
-        await self._ensure_table(factory)
         async with factory() as session:
             used = await session.scalar(_COUNT_DEMO)
         return max(0, limit - (used or 0))

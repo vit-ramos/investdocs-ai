@@ -15,6 +15,9 @@ def test_defaults(monkeypatch):
     assert settings.langfuse_enabled is False
     assert settings.log_level == "INFO"
     assert settings.openai_api_key.get_secret_value() == ""
+    assert settings.byok_allowed_models["openai"][0] == settings.openai_model
+    assert settings.byok_allowed_models["openrouter"][0] == settings.openrouter_model
+    assert settings.byok_allowed_models["gemini"][0] == settings.gemini_model
 
 
 def test_env_overrides(monkeypatch):

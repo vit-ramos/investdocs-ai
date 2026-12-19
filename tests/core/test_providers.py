@@ -92,7 +92,7 @@ def test_factory_openrouter_url_headers_model():
     )
     llm = build_llm_client(s)
     assert llm.provider == "openrouter"
-    assert llm._model == llm_model_name(s) == "openai/gpt-oss-120b:free"
+    assert llm._model == llm_model_name(s) == "nvidia/nemotron-3.5-super-vl:free"
     assert str(llm._client.base_url) == "https://openrouter.ai/api/v1/"
     assert llm._client.api_key == "or-key"
     headers = llm._client.default_headers
@@ -106,7 +106,7 @@ def test_factory_gemini_url_and_model():
     assert llm.provider == "gemini"
     assert str(llm._client.base_url) == "https://generativelanguage.googleapis.com/v1beta/openai/"
     assert llm._client.api_key == "g-key"
-    assert llm._model == "gemini-2.5-flash-lite"
+    assert llm._model == "gemini-3.5-flash-lite"
 
 
 @pytest.mark.parametrize(

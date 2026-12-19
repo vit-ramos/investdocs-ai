@@ -2,11 +2,13 @@
 
 import json
 import logging
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
+from types import SimpleNamespace
 
 import httpx
 import pytest
 from openai import AsyncOpenAI
+from sqlalchemy.exc import ProgrammingError
 
 from app.agent.simple_rag import RAGAnswer
 from app.api import deps
@@ -247,6 +249,35 @@ async def test_demo_and_byok_limits_are_independent_and_public_config_updates(by
         "demo_remaining_today": 0,
         "byok_models": {"gemini": ["allowed"]},
     }
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [ProgrammingError(None, None, Exception("quota table missing")), OSError("db unavailable")],
+)
+async def test_demo_quota_unavailable_returns_503(failure):
+    @asynccontextmanager
+    async def session():
+        async def scalar(*_args):
+            raise failure
+
+        yield SimpleNamespace(scalar=scalar)
+
+    class UnavailableQuotaSessions:
+        __call__ = begin = staticmethod(session)
+
+    container = Container(
+        settings=Settings(openai_api_key="demo", _env_file=None),
+        engine=None,
+        session_factory=UnavailableQuotaSessions(),
+    )
+    transport = httpx.ASGITransport(app=create_app(container=container, enforce_demo_quota=True))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        config = await client.get("/config/public")
+        assert config.json()["demo_remaining_today"] is None
+        answer = await client.post("/ask", json={"question": "q"})
+    assert answer.status_code == 503
+    assert answer.json()["error"]["code"] == "demo_unavailable"
 
 
 @pytest.mark.parametrize("overrides", [{"demo_daily_limit": 0}, {"llm_provider": "openrouter"}])

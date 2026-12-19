@@ -8,13 +8,15 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ChatProvider = Literal["openai", "openrouter", "gemini"]
 ModelName = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,149}$")]
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_OPENROUTER_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 
 
 def default_byok_models() -> dict[ChatProvider, list[ModelName]]:
     return {
         "openai": ["gpt-4o-mini", "gpt-4.1-mini"],
-        "openrouter": ["openai/gpt-oss-120b:free", "openai/gpt-oss-120b"],
-        "gemini": ["gemini-3.5-flash-lite", "gemini-3.8-flash"],
+        "openrouter": [DEFAULT_OPENROUTER_MODEL, "openai/gpt-oss-120b"],
+        "gemini": [DEFAULT_GEMINI_MODEL, "gemini-3.8-flash"],
     }
 
 
@@ -40,14 +42,14 @@ class Settings(BaseSettings):
 
     # OpenRouter (free `:free` models; no embeddings used from here)
     openrouter_api_key: SecretStr = SecretStr("")
-    openrouter_model: str = "openai/gpt-oss-120b:free"
+    openrouter_model: str = DEFAULT_OPENROUTER_MODEL
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_http_referer: str = ""
     openrouter_app_title: str = "InvestDocs AI"
 
     # Google AI Studio (Gemini, OpenAI-compatible endpoint)
     gemini_api_key: SecretStr = SecretStr("")
-    gemini_model: str = "gemini-2.5-flash-lite"
+    gemini_model: str = DEFAULT_GEMINI_MODEL
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
 

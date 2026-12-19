@@ -27,7 +27,7 @@ async def test_demo_quota_is_shared_atomically_and_ignores_yesterday(db_engine: 
     factory = create_session_factory(db_engine)
     policies = [DemoDailyQuota(), DemoDailyQuota()]
     async with db_engine.begin() as conn:
-        await conn.execute(text("DROP TABLE IF EXISTS investdocs_demo_usage"))
+        await conn.execute(text("TRUNCATE TABLE investdocs_demo_usage"))
 
     async def reserve(index):
         await policies[index % len(policies)].consume(factory, 3)
