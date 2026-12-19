@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     embedding_model: str = "text-embedding-3-small"
     embedding_dim: int = Field(default=1536, gt=0)
 
+    # Reranking
+    reranker: Literal["none", "bge", "cohere"] = "none"
+    reranker_model: str = "BAAI/bge-reranker-base"
+    cohere_api_key: SecretStr = SecretStr("")
+    cohere_rerank_model: str = "rerank-multilingual-v3.0"
+
     # Langfuse
     langfuse_enabled: bool = False
     langfuse_public_key: str = ""
