@@ -12,6 +12,12 @@ from app.agent.base import Answerer
 from app.agent.simple_rag import SimpleRAG
 from app.core.config import Settings
 from app.core.interfaces import EmbeddingClient, LLMClient
+from app.core.providers import (
+    build_embedding_client,
+    build_llm_client,
+    llm_model_name,
+    validate_provider_settings,
+)
 from app.core.tracing import TracedLLMClient, Tracer, build_tracer
 from app.retrieval.base import Retriever
 from app.retrieval.factory import build_retriever
@@ -30,6 +36,10 @@ class Container:
     _answerer: Answerer | None = field(default=None, repr=False)
     _tracer: Tracer | None = field(default=None, repr=False)
 
+    def __post_init__(self) -> None:
+        # Fail at startup (not on the first request) when a chosen provider has no key.
+        validate_provider_settings(self.settings)
+
     def tracer(self) -> Tracer:
         if self._tracer is None:
             self._tracer = build_tracer(self.settings)
@@ -37,17 +47,20 @@ class Container:
 
     def embedder(self) -> EmbeddingClient:
         if self._embedder is None:
-            from app.core.llm_openai import OpenAIEmbeddingClient
-
-            self._embedder = OpenAIEmbeddingClient(self.settings)
+            self._embedder = build_embedding_client(self.settings)
         return self._embedder
 
     def llm(self) -> LLMClient:
         if self._llm is None:
-            from app.core.llm_openai import OpenAILLMClient
-
-            llm: LLMClient = OpenAILLMClient(self.settings)
-            self._llm = TracedLLMClient(llm) if self.tracer().enabled else llm
+            llm: LLMClient = build_llm_client(self.settings)
+            if self.tracer().enabled:
+                llm = TracedLLMClient(
+                    llm,
+                    provider=self.settings.llm_provider,
+                    prices=self.settings.llm_prices,
+                    model=llm_model_name(self.settings),
+                )
+            self._llm = llm
         return self._llm
 
     def retriever(self) -> Retriever:
@@ -64,7 +77,13 @@ class Container:
         if self._answerer is None:
             from app.agent.guardrails import GuardedAnswerer
 
-            inner: Answerer
+            simple = SimpleRAG(
+                self.retriever(),
+                self.llm(),
+                k=self.settings.retrieval_top_k,
+                min_evidence_score=self.settings.min_evidence_score,
+            )
+            inner: Answerer = simple
             if self.settings.agent_mode == "graph":
                 from app.agent.graph import GraphAgent
 
@@ -74,13 +93,11 @@ class Container:
                     max_steps=self.settings.agent_max_steps,
                     min_evidence_score=self.settings.min_evidence_score,
                 )
-            else:
-                inner = SimpleRAG(
-                    self.retriever(),
-                    self.llm(),
-                    k=self.settings.retrieval_top_k,
-                    min_evidence_score=self.settings.min_evidence_score,
-                )
+                if self.settings.llm_provider != "openai":
+                    # Free models may reject tools: degrade to simple RAG instead of failing.
+                    from app.agent.fallback import ToolFallbackAnswerer
+
+                    inner = ToolFallbackAnswerer(inner, simple)
             self._answerer = GuardedAnswerer(inner)
         return self._answerer
 

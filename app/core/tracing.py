@@ -12,7 +12,7 @@ Instrumentation is done with wrappers (``TracedLLMClient``, ``TracedRetriever``,
 import functools
 import inspect
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
 from typing import Any, Literal, Protocol
@@ -36,15 +36,32 @@ PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
     "gpt-4.1-nano": (0.10, 0.40),
     "gpt-4.1-mini": (0.40, 1.60),
     "gpt-4.1": (2.00, 8.00),
+    # Gemini free tier (AI Studio): no charge. Override via LLM_PRICES for a paid plan.
+    "gemini-": (0.0, 0.0),
 }
+FREE_MODEL_SUFFIX = ":free"  # OpenRouter free variants
 
 
-def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> dict[str, float] | None:
-    """Estimated USD cost split into input/output/total, or ``None`` for unknown models."""
-    prefix = max((p for p in PRICES_PER_MTOK if model.startswith(p)), key=len, default=None)
-    if prefix is None:
+def estimate_cost(
+    model: str,
+    input_tokens: int,
+    output_tokens: int,
+    prices: Mapping[str, tuple[float, float]] | None = None,
+) -> dict[str, float] | None:
+    """Estimated USD cost split into input/output/total, or ``None`` for unknown models.
+
+    ``:free`` models cost 0; ``prices`` (per 1M tokens, longest-prefix match) extends/overrides
+    the built-in table.
+    """
+    model = model.removeprefix("models/")
+    table = {**PRICES_PER_MTOK, **(prices or {})}
+    prefix = max((p for p in table if model.startswith(p)), key=len, default=None)
+    if prefix is not None:
+        price_in, price_out = table[prefix]
+    elif model.endswith(FREE_MODEL_SUFFIX):
+        price_in = price_out = 0.0
+    else:
         return None
-    price_in, price_out = PRICES_PER_MTOK[prefix]
     cost_in = input_tokens * price_in / 1_000_000
     cost_out = output_tokens * price_out / 1_000_000
     return {"input": cost_in, "output": cost_out, "total": cost_in + cost_out}
@@ -257,9 +274,20 @@ def _summarize(value: Any, limit: int = 500) -> Any:
 class TracedLLMClient:
     """``LLMClient`` wrapper recording a generation span with model, tokens and cost."""
 
-    def __init__(self, inner: LLMClient, name: str = "llm.complete") -> None:
+    def __init__(
+        self,
+        inner: LLMClient,
+        name: str = "llm.complete",
+        *,
+        provider: str | None = None,
+        prices: Mapping[str, tuple[float, float]] | None = None,
+        model: str | None = None,
+    ) -> None:
         self._inner = inner
         self._name = name
+        self._provider = provider
+        self._prices = prices
+        self._model = model
 
     async def complete(
         self,
@@ -269,6 +297,10 @@ class TracedLLMClient:
         tools: list[ToolSpec] | None = None,
     ) -> LLMResult:
         meta: dict[str, Any] = {}
+        if self._provider:
+            meta["provider"] = self._provider
+        if self._model:
+            meta["configured_model"] = self._model
         if response_model is not None:
             meta["response_model"] = response_model.__name__
         if tools:
@@ -293,7 +325,9 @@ class TracedLLMClient:
                 output=_summarize(output),
                 model=result.model or None,
                 usage_details={"input": usage.input_tokens, "output": usage.output_tokens},
-                cost_details=estimate_cost(result.model, usage.input_tokens, usage.output_tokens),
+                cost_details=estimate_cost(
+                    result.model, usage.input_tokens, usage.output_tokens, self._prices
+                ),
             )
             return result
 

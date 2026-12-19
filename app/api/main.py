@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -127,6 +128,16 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         app.state.container = container
     app.state.ask_rate_limiter = AskRateLimiter()
     app.middleware("http")(request_id_middleware)
+    cfg_cors = settings or (container.settings if container is not None else get_settings())
+    # Added last = outermost, so preflight requests are answered before anything else.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg_cors.cors_origin_list,
+        allow_methods=["GET", "POST"],
+        allow_headers=["*"],
+        expose_headers=[REQUEST_ID_HEADER],
+        allow_credentials=False,
+    )
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.include_router(router)

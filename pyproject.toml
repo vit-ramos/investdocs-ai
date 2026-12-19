@@ -30,6 +30,9 @@ rerank = [
     "cohere>=7.3.2",
     "sentence-transformers>=6.3.0",
 ]
+local-embed = [
+    "fastembed>=0.4",
+]
 ui = [
     "gradio>=5",
 ]
