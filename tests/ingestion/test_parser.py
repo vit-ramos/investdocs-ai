@@ -4,6 +4,7 @@ import pytest
 
 from app.ingestion.parser import (
     PDFParseError,
+    clean_pages,
     join_hyphenated,
     normalize_whitespace,
     parse_pdf,
@@ -101,6 +102,19 @@ def test_multi_line_header_block_is_removed() -> None:
     bodies = [[f"{w} {'x' * p}" for w in words] for p in range(1, 5)]
     texts = [header + "\n" + "\n".join(b) + f"\n{p} de 4" for p, b in enumerate(bodies, 1)]
     assert remove_repeated_headers_footers(texts) == ["\n".join(b) for b in bodies]
+
+
+def test_header_removal_keeps_paragraph_breaks() -> None:
+    # The chunker splits on blank lines, so removing a header must not erase them.
+    body = "Título {p}\n\nparágrafo um {p}\n\nparágrafo dois {p}"
+    texts = ["Corporativo | Externo\n\n" + body.format(p=p) for p in "abc"]
+    out = remove_repeated_headers_footers(texts)
+    assert out == [body.format(p=p) for p in "abc"]
+
+
+def test_clean_pages_keeps_paragraph_breaks_with_header() -> None:
+    raw = [f" \nCorporativo | Externo\nSeção {p}\n \nTexto da seção {p}.\n" for p in "abc"]
+    assert clean_pages(raw) == [f"Seção {p}\n\nTexto da seção {p}." for p in "abc"]
 
 
 def test_number_only_lines_inside_window_are_kept() -> None:
