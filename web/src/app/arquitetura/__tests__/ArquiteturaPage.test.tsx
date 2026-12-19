@@ -24,7 +24,7 @@ describe("ArquiteturaPage", () => {
     expect(screen.getAllByText(/1 \/ \(60 \+ rank\)/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/AGENT_MAX_STEPS=5/i).length).toBeGreaterThan(0);
     expect(
-      screen.getByText(/Modo BYOK \(Bring Your Own Key\)/i),
+      screen.getByText(/Embeddings sempre do servidor/i),
     ).toBeInTheDocument();
 
     const githubLinks = Array.from(container.querySelectorAll("a")).filter(

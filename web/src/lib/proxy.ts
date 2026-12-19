@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { LLM_HEADERS } from "./byok";
 
 const DEFAULT_API_URL = "http://localhost:8000";
 
@@ -22,13 +23,14 @@ interface ForwardOptions {
   body?: string;
   timeoutMs?: number;
   requestId?: string | null;
+  llmHeaders?: Headers;
 }
 
 export async function forwardToApi(
   path: string,
   options: ForwardOptions = {},
 ): Promise<NextResponse> {
-  const { method = "GET", body, timeoutMs = 15_000, requestId } = options;
+  const { method = "GET", body, timeoutMs = 15_000, requestId, llmHeaders } = options;
   const targetUrl = `${getUpstreamBaseUrl()}${path}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -42,6 +44,12 @@ export async function forwardToApi(
   if (requestId) {
     headers["X-Request-ID"] = requestId;
   }
+  for (const name of Object.values(LLM_HEADERS)) {
+    const value = llmHeaders?.get(name);
+    if (value != null) {
+      headers[name] = value;
+    }
+  }
 
   try {
     const upstream = await fetch(targetUrl, {
@@ -49,6 +57,8 @@ export async function forwardToApi(
       headers,
       body,
       cache: "no-store",
+      // Fetch forwards custom headers on redirects, including to different origins.
+      redirect: llmHeaders?.has(LLM_HEADERS.apiKey) ? "error" : "follow",
       signal: controller.signal,
     });
 

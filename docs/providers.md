@@ -17,8 +17,8 @@ escolhido não tiver chave, a API (e a ingestão) falha na inicialização dizen
 
 | Provedor | Onde | Variáveis |
 |---|---|---|
-| OpenRouter | <https://openrouter.ai/keys> | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` (padrão `openai/gpt-oss-120b:free`) |
-| Google AI Studio | <https://aistudio.google.com/apikey> | `GEMINI_API_KEY`, `GEMINI_MODEL` (padrão `gemini-2.5-flash-lite`), `GEMINI_EMBEDDING_MODEL` (padrão `gemini-embedding-001`) |
+| OpenRouter | <https://openrouter.ai/keys> | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` (padrão `nvidia/nemotron-3.5-super-vl:free`) |
+| Google AI Studio | <https://aistudio.google.com/apikey> | `GEMINI_API_KEY`, `GEMINI_MODEL` (padrão `gemini-3.5-flash-lite`), `GEMINI_EMBEDDING_MODEL` (padrão `gemini-embedding-001`) |
 
 Headers opcionais do OpenRouter: `OPENROUTER_HTTP_REFERER` e `OPENROUTER_APP_TITLE` (enviados como
 `HTTP-Referer` e `X-Title`). Nunca comite chaves: use `.env` (ignorado pelo git).
@@ -27,8 +27,9 @@ Headers opcionais do OpenRouter: `OPENROUTER_HTTP_REFERER` e `OPENROUTER_APP_TIT
 
 - **OpenRouter** (modelos `:free`): 20 req/min; 50 req/dia com menos de US$ 10 em créditos
   comprados e 1000 req/dia com ≥ US$ 10 ([docs](https://openrouter.ai/docs/api-reference/limits)).
-  A lista de modelos gratuitos muda com frequência: confira em <https://openrouter.ai/models>
-  (filtro *free* + *tools*) e ajuste `OPENROUTER_MODEL` se o padrão sair do ar.
+  Uma variante `:free` pode perder todos os endpoints mesmo quando a página do modelo
+  continua no ar. Se isso acontecer, escolha um modelo ativo com suporte a tools e ajuste
+  `OPENROUTER_MODEL` e `BYOK_ALLOWED_MODELS`. [Catálogo OpenRouter filtrado por tools](https://openrouter.ai/api/v1/models?supported_parameters=tools)
 - **Gemini**: o Google não publica números fixos; eles variam por modelo/projeto e aparecem no
   painel do AI Studio ([docs](https://ai.google.dev/gemini-api/docs/rate-limits)). Relatos de
   terceiros indicam cotas diárias baixas (dezenas a centenas de req/dia no chat; ~1000/dia em
@@ -101,4 +102,51 @@ use `LLM_PRICES` (JSON, USD por 1M tokens, casamento por prefixo mais longo):
 ## CORS (frontend web)
 
 `CORS_ORIGINS` (separadas por vírgula, padrão `http://localhost:3000`). A API aceita `GET` e
-`POST`, sem credenciais.
+`POST`, sem credenciais de sessão. O preflight permite `X-LLM-Provider`, `X-LLM-Api-Key`
+e `X-LLM-Model`.
+
+## Modo demo e BYOK
+
+- **Demo.** Envie `POST /ask` sem os cabeçalhos `X-LLM-*` para usar o modelo e a chave de chat
+  configurados no servidor. `ASK_RATE_LIMIT` tem padrão de 10 perguntas por minuto por IP.
+  `DEMO_DAILY_LIMIT` tem padrão de 200 perguntas por dia UTC, somando todos os IPs e instâncias
+  que usam o mesmo PostgreSQL. Cada pergunta válida admitida consome uma vaga, inclusive se a
+  resposta falhar ou for recusada. Defina o limite como 0 para desativar o demo.
+- **BYOK (usar sua chave).** Envie `X-LLM-Provider` (`openai`, `openrouter` ou `gemini`) e
+  `X-LLM-Api-Key`. `X-LLM-Model` é opcional. `BYOK_RATE_LIMIT` tem padrão de 30 perguntas por
+  minuto por IP, com cota separada do demo. O provedor escolhido pode aplicar seus próprios limites.
+  O cliente de chat é criado para a pergunta e fechado ao terminar. Uma chave recusada ou sem
+  cota retorna um erro, sem transferir a consulta para a chave do servidor.
+
+`GET /config/public` informa se o demo está habilitado, a estimativa de vagas restantes
+(`null` se indisponível) e os modelos BYOK. `BYOK_ALLOWED_MODELS` é um JSON que substitui a lista
+padrão por inteiro. O primeiro modelo de cada lista é usado quando o cabeçalho de modelo é omitido.
+Para desativar um provedor BYOK, omita-o ou configure uma lista vazia.
+
+| Provedor | Modelos aceitos por padrão (na ordem) |
+|---|---|
+| OpenAI | `gpt-4o-mini`, `gpt-4.1-mini` |
+| OpenRouter | `nvidia/nemotron-3.5-super-vl:free`, `openai/gpt-oss-120b` |
+| Gemini | `gemini-3.5-flash-lite`, `gemini-3.8-flash` |
+
+As fichas oficiais da OpenAI e os endpoints ativos do OpenRouter indicam suporte a tool calling
+para os modelos acima. [GPT-4o mini](https://developers.openai.com/api/docs/models/gpt-4o-mini) ·
+[GPT-4.1 mini](https://developers.openai.com/api/docs/models/gpt-4.1-mini) ·
+[Nemotron 3.5 Super VL (gratuito)](https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-super-vl:free/endpoints) ·
+[gpt-oss-120b (pago)](https://openrouter.ai/api/v1/models/openai/gpt-oss-120b/endpoints)
+
+Os dois modelos Gemini oferecem function calling pela camada compatível com OpenAI e têm
+entrada e saída de texto no nível gratuito. A disponibilidade e as cotas dependem do projeto.
+[Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) ·
+[Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash) ·
+[Preços e free tier](https://aistudio.google.com/docs/pricing) ·
+[Compatibilidade com OpenAI](https://aistudio.google.com/docs/openai#function-calling)
+
+A chave BYOK é usada somente para autenticar o chat no endpoint oficial do provedor.
+O frontend mantém a chave em memória por padrão. A opção de lembrar usa o armazenamento de
+sessão da aba. O servidor não persiste a chave nem a inclui em logs, respostas ou traces.
+O Langfuse recebe `mode`, `provider` e `model`, além dos dados de tracing já existentes.
+
+As perguntas continuam sendo vetorizadas pelo modelo de embeddings configurado no servidor.
+O índice guarda vetores gerados por esse mesmo modelo. Usar outro modelo para a pergunta mudaria
+o espaço vetorial e tornaria a comparação com os documentos inválida, mesmo com a mesma dimensão.

@@ -1,13 +1,17 @@
 """End-to-end through the API on a real database: upload a PDF, list funds, ask."""
 
+import asyncio
+
 import httpx
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agent.simple_rag import RAGAnswer, SimpleRAG
+from app.api.byok import AskError
 from app.api.deps import Container
 from app.api.main import create_app
+from app.api.rate_limit import DemoDailyQuota
 from app.core.config import Settings
 from app.core.db import create_session_factory
 from app.core.fakes import FakeEmbeddingClient, FakeLLMClient
@@ -17,6 +21,33 @@ from app.retrieval.vector import VectorRetriever
 from tests.ingestion.pdf_factory import make_pdf
 
 pytestmark = pytest.mark.integration
+
+
+async def test_demo_quota_is_shared_atomically_and_ignores_yesterday(db_engine: AsyncEngine):
+    factory = create_session_factory(db_engine)
+    policies = [DemoDailyQuota(), DemoDailyQuota()]
+    async with db_engine.begin() as conn:
+        await conn.execute(text("TRUNCATE TABLE investdocs_demo_usage"))
+
+    async def reserve(index):
+        await policies[index % len(policies)].consume(factory, 3)
+
+    try:
+        outcomes = await asyncio.gather(*(reserve(i) for i in range(8)), return_exceptions=True)
+        assert outcomes.count(None) == 3
+        assert all(
+            outcome is None or isinstance(outcome, AskError) and outcome.code == "demo_exhausted"
+            for outcome in outcomes
+        )
+        assert await DemoDailyQuota().remaining(factory, 3) == 0
+        async with db_engine.begin() as conn:
+            await conn.execute(text("UPDATE investdocs_demo_usage SET day = day - 1"))
+        assert await DemoDailyQuota().remaining(factory, 3) == 3
+        await reserve(0)
+        assert await policies[1].remaining(factory, 3) == 2
+    finally:
+        async with db_engine.begin() as conn:
+            await conn.execute(text("TRUNCATE TABLE investdocs_demo_usage"))
 
 
 class CitingLLM(FakeLLMClient):
@@ -38,7 +69,7 @@ async def test_upload_then_ask(db_engine: AsyncEngine, tmp_path):
     embedder = FakeEmbeddingClient()
     retriever = HybridRetriever([VectorRetriever(factory, embedder), BM25Retriever(factory)])
     container = Container(
-        settings=Settings(admin_api_key="k"),
+        settings=Settings(admin_api_key="k", openai_api_key="demo"),
         engine=db_engine,
         session_factory=factory,
         _embedder=embedder,
@@ -48,7 +79,7 @@ async def test_upload_then_ask(db_engine: AsyncEngine, tmp_path):
         tmp_path / "r.pdf",
         [["Política de investimento em títulos públicos."], ["O prazo de resgate é D+30."]],
     )
-    transport = httpx.ASGITransport(app=create_app(container=container))
+    transport = httpx.ASGITransport(app=create_app(container=container, enforce_demo_quota=True))
     async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
         assert (await client.get("/health")).json()["database"] == "ok"
 

@@ -60,5 +60,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     body: rawBody,
     timeoutMs: 90_000,
     requestId: request.headers.get("x-request-id"),
+    llmHeaders: request.headers,
   });
 }

@@ -862,35 +862,45 @@ export default function ArquiteturaPage() {
             id="modos-de-uso"
             contained={false}
             eyebrow="11 · Modos de uso (demo e BYOK)"
-            title="Operação atual e suporte futuro a chave própria"
+            title="Demo sem chave ou com a sua própria chave"
           >
-            <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-5 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent-text">
-                    <KeyRound className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <h3 className="text-sm font-semibold text-ink">
-                      Modo BYOK (Bring Your Own Key)
-                    </h3>
-                    <p className="text-xs text-ink-muted">
-                      Atualmente disponível: modo conectado à API do servidor
-                      (com cota pública) e modo demonstração (
-                      <code className="font-mono">USE_MOCK=1</code>).
-                    </p>
-                  </div>
-                </div>
-                <span className="rounded-md border border-warn-border bg-warn-soft px-2.5 py-1 font-mono text-xs font-medium text-warn-text">
-                  Em breve
+            <div className="rounded-2xl border border-line-strong bg-surface p-5 sm:p-6">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent-text">
+                  <KeyRound className="h-4 w-4" aria-hidden="true" />
                 </span>
+                <h3 className="text-sm font-semibold text-ink">
+                  Dois modos no mesmo <code className="font-mono">/ask</code>
+                </h3>
               </div>
-              <p className="mt-3 text-xs leading-relaxed text-ink-muted sm:text-sm">
-                Um fluxo específico permitirá ao visitante informar sua própria
-                chave de API de LLM diretamente na sessão de consulta, mantendo
-                o corpus e a busca híbrida no servidor sem depender da cota
-                compartilhada da demonstração.
-              </p>
+              <ul className="mt-3 list-disc space-y-2 pl-5 text-xs leading-relaxed text-ink-muted sm:text-sm">
+                <li>
+                  <strong className="text-ink">Demo (padrão):</strong> usa a chave
+                  do servidor, sem pedir nada ao visitante. Tem limite por IP e uma
+                  cota diária global (<code className="font-mono">DEMO_DAILY_LIMIT</code>),
+                  contada de forma atômica no Postgres para valer entre réplicas.
+                </li>
+                <li>
+                  <strong className="text-ink">BYOK (Bring Your Own Key):</strong> o
+                  visitante informa provedor (OpenAI, OpenRouter ou Gemini), chave e
+                  um modelo de uma lista permitida que suporta tool calling. A chave
+                  vale só para o LLM daquela requisição e não é logada, enviada ao
+                  Langfuse, persistida nem devolvida; no navegador fica em memória
+                  (ou em <code className="font-mono">sessionStorage</code>, se o
+                  visitante pedir).
+                </li>
+                <li>
+                  <strong className="text-ink">Embeddings sempre do servidor:</strong>{" "}
+                  o corpus foi indexado com um modelo de embedding específico, e a
+                  pergunta precisa ser embedada com o mesmo modelo para a busca
+                  vetorial fazer sentido. Por isso o BYOK troca apenas o modelo de
+                  chat.
+                </li>
+                <li>
+                  <strong className="text-ink">Resultados publicados</strong> medem o
+                  modelo padrão; com outro modelo via BYOK, a qualidade pode variar.
+                </li>
+              </ul>
             </div>
           </PageSection>
         </div>
